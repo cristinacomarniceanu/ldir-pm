@@ -31,11 +31,9 @@ import {
   CheckCircle2,
   Search,
   ExternalLink,
-  FileText,
   MessageSquare,
   ChevronLeft,
   ChevronRight,
-  Users,
   Sparkles,
   Download,
   Trash2,
@@ -45,15 +43,9 @@ import {
   LogOut,
   LogIn,
   ShieldCheck,
-  Copy,
   ArrowRight,
-  CircleDot,
   AlertCircle,
-  TrendingUp,
-  Target,
-  FolderOpen,
-  Archive,
-  RotateCcw
+  FolderOpen
 } from 'lucide-react';
 
 // ============================================================================
@@ -83,6 +75,52 @@ try {
 const appId = 'ldir-pm-app-v3';
 const LOCAL_STORAGE_KEY = 'ldir_pm_state_v3';
 const ALLOWED_DOMAIN = '@letsdoitromania.ro';
+
+const AVATAR_COLORS = [
+  'bg-emerald-600',
+  'bg-sky-600',
+  'bg-amber-600',
+  'bg-orange-600',
+  'bg-blue-600',
+  'bg-purple-600',
+  'bg-teal-600',
+  'bg-pink-600',
+  'bg-indigo-600',
+  'bg-rose-600',
+  'bg-cyan-600',
+  'bg-lime-600'
+];
+
+const buildMemberFromAuthUser = (user) => {
+  const email = (user?.email || '').toLowerCase();
+  const localPart = email.split('@')[0] || 'membru';
+  const nameFromEmail = localPart
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+  const displayName = (user?.displayName || '').trim() || nameFromEmail || 'Membru LDIR';
+  const words = displayName.split(/\s+/).filter(Boolean);
+  const initials =
+    words.length >= 2
+      ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+      : displayName.slice(0, 2).toUpperCase();
+
+  let hash = 0;
+  for (let i = 0; i < email.length; i++) {
+    hash = email.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const color = AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+
+  return {
+    id: user?.uid || email,
+    name: displayName,
+    role: 'Membru Echipă LDIR',
+    email,
+    color,
+    initials
+  };
+};
 
 // ============================================================================
 // 2. SIGLA OFICIALĂ LET'S DO IT, ROMÂNIA! (SVG VECTORIAL CU 7 CERCURI COLORATE)
@@ -149,7 +187,7 @@ function LdirLogo({ size = 'md', showTagline = false }) {
           </div>
           {showTagline && (
             <p className="text-xs text-slate-500 font-semibold mt-2.5">
-              Project Management &amp; Coordonare Echipă (12 membri)
+              Project Management &amp; Coordonare Echipă @letsdoitromania.ro
             </p>
           )}
         </div>
@@ -219,23 +257,8 @@ function LdirLogo({ size = 'md', showTagline = false }) {
 }
 
 // ============================================================================
-// 3. DATE INIȚIALE PENTRU ECHIPA DE 12 PERSOANE & PROIECTELE LDIR
+// 3. PROIECTE LDIR & DATE INIȚIALE (FĂRĂ ECHIPĂ FICTIVĂ PRESTABILITĂ)
 // ============================================================================
-const TEAM_MEMBERS = [
-  { id: 'u1', name: 'Andrei Popescu', role: 'Project Manager', email: 'andrei.popescu@letsdoitromania.ro', color: 'bg-emerald-600', initials: 'AP' },
-  { id: 'u2', name: 'Elena Ionescu', role: 'Comunicare & PR', email: 'elena.ionescu@letsdoitromania.ro', color: 'bg-sky-600', initials: 'EI' },
-  { id: 'u3', name: 'Mihai Radu', role: 'Logistică Națională', email: 'mihai.radu@letsdoitromania.ro', color: 'bg-amber-600', initials: 'MR' },
-  { id: 'u4', name: 'Ioana Dumitrescu', role: 'Fundraising & Corporates', email: 'ioana.dumitrescu@letsdoitromania.ro', color: 'bg-orange-600', initials: 'ID' },
-  { id: 'u5', name: 'Cristian Stan', role: 'Coordonator Doers School', email: 'cristian.stan@letsdoitromania.ro', color: 'bg-blue-600', initials: 'CS' },
-  { id: 'u6', name: 'Maria Gheorghe', role: 'Product Owner Aplicație', email: 'maria.gheorghe@letsdoitromania.ro', color: 'bg-purple-600', initials: 'MG' },
-  { id: 'u7', name: 'Alexandru Marin', role: 'Coordonator Voluntari', email: 'alex.marin@letsdoitromania.ro', color: 'bg-teal-600', initials: 'AM' },
-  { id: 'u8', name: 'Diana Vasile', role: 'Social Media & Content', email: 'diana.vasile@letsdoitromania.ro', color: 'bg-pink-600', initials: 'DV' },
-  { id: 'u9', name: 'Radu Stoica', role: 'Logistică & Achiziții', email: 'radu.stoica@letsdoitromania.ro', color: 'bg-indigo-600', initials: 'RS' },
-  { id: 'u10', name: 'Laura Enache', role: 'Board Member', email: 'laura.enache@letsdoitromania.ro', color: 'bg-rose-600', initials: 'LE' },
-  { id: 'u11', name: 'Vlad Munteanu', role: 'Board Member', email: 'vlad.munteanu@letsdoitromania.ro', color: 'bg-cyan-600', initials: 'VM' },
-  { id: 'u12', name: 'Bianca Tudor', role: 'Grants & Raportare', email: 'bianca.tudor@letsdoitromania.ro', color: 'bg-lime-600', initials: 'BT' }
-];
-
 const INITIAL_PROJECTS = [
   {
     id: 'p1',
@@ -307,164 +330,16 @@ const getRelativeDateStr = (daysOffset, hour = 14, minute = 0) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-const generateInitialTasks = () => [
-  {
-    id: 't1',
-    title: 'Confirmare comandă 50.000 saci biodegradabili și mănuși',
-    description: 'Verificare stoc final cu furnizorul principal și stabilirea livrărilor către depozitele regionale.',
-    projectId: 'p1',
-    milestone: 'Logistică Județe',
-    assigneeId: 'u3',
-    deadline: getRelativeDateStr(-2, 16, 0),
-    priority: 'Urgentă',
-    status: 'Blocat',
-    archived: false,
-    subtasks: [
-      { id: 's1', title: 'Solicitare ofertă actualizată', done: true },
-      { id: 's2', title: 'Aprobare buget de la Board', done: true },
-      { id: 's3', title: 'Semnare contract livrare', done: false }
-    ],
-    driveLinks: [
-      { id: 'd1', name: 'Ofertă_Saci_Eco.pdf', url: 'https://drive.google.com' },
-      { id: 'd2', name: 'Tabel_Distributie_Judete.xlsx', url: 'https://drive.google.com' }
-    ],
-    comments: [
-      { id: 'c1', author: 'Mihai Radu', text: 'Furnizorul a cerut un avans de 30% înainte de expediere.', createdAt: 'Acum 5 ore' }
-    ]
-  },
-  {
-    id: 't2',
-    title: 'Trimitere comunicat de presă lansare campanie națională',
-    description: 'Distribuire către lista națională de jurnaliști de mediu, TV și radio.',
-    projectId: 'p1',
-    milestone: 'Campanie Comunicare',
-    assigneeId: 'u2',
-    deadline: getRelativeDateStr(-1, 12, 0),
-    priority: 'Urgentă',
-    status: 'În lucru',
-    archived: false,
-    subtasks: [
-      { id: 's4', title: 'Redactare draft comunicat', done: true },
-      { id: 's5', title: 'Citat oficial Președinte LDIR', done: true },
-      { id: 's6', title: 'Trimitere către presă', done: false }
-    ],
-    driveLinks: [{ id: 'd3', name: 'Comunicat_Presa_Lansare_v2.docx', url: 'https://drive.google.com' }],
-    comments: []
-  },
-  {
-    id: 't3',
-    title: 'Briefing online cu coordonatorii județeni',
-    description: 'Sesiune de aliniere pe regulamentul de siguranță și raportarea rezultatelor.',
-    projectId: 'p1',
-    milestone: 'Pregătire Națională',
-    assigneeId: 'u1',
-    deadline: getRelativeDateStr(0, 17, 0),
-    priority: 'Ridicată',
-    status: 'În lucru',
-    archived: false,
-    subtasks: [
-      { id: 's7', title: 'Trimitere invitații calendar', done: true },
-      { id: 's8', title: 'Pregătire prezentare Slides', done: false }
-    ],
-    driveLinks: [{ id: 'd4', name: 'Prezentare_Coordonatori_Judeteni.pptx', url: 'https://drive.google.com' }],
-    comments: []
-  },
-  {
-    id: 't4',
-    title: 'Finalizare prezentare parteneriat companii cheie',
-    description: 'Personalizare pachet Gold Sponsor cu beneficii de vizibilitate în aplicație și teren.',
-    projectId: 'p4',
-    milestone: 'Pitching Companii',
-    assigneeId: 'u4',
-    deadline: getRelativeDateStr(0, 14, 30),
-    priority: 'Urgentă',
-    status: 'De făcut',
-    archived: false,
-    subtasks: [
-      { id: 's9', title: 'Actualizare cifre impact anul trecut', done: true },
-      { id: 's10', title: 'Calcul buget activare angajați', done: false }
-    ],
-    driveLinks: [{ id: 'd5', name: 'Pitch_Deck_Corporates.pdf', url: 'https://drive.google.com' }],
-    comments: []
-  },
-  {
-    id: 't5',
-    title: 'Publicare formular înscriere școli în Doers School',
-    description: 'Testare formular și lansare postare pentru profesori.',
-    projectId: 'p2',
-    milestone: 'Înscrieri Școli',
-    assigneeId: 'u5',
-    deadline: getRelativeDateStr(1, 11, 0),
-    priority: 'Ridicată',
-    status: 'În lucru',
-    archived: false,
-    subtasks: [
-      { id: 's11', title: 'Verificare câmpuri GDPR părinți/profesori', done: true },
-      { id: 's12', title: 'Setare email automat de confirmare', done: false }
-    ],
-    driveLinks: [],
-    comments: []
-  },
-  {
-    id: 't6',
-    title: 'Testare modul hartă offline în Aplicația LDIR (v2.4)',
-    description: 'Verificare raportare mormane de deșeuri în zone fără semnal.',
-    projectId: 'p3',
-    milestone: 'Testare Teren',
-    assigneeId: 'u6',
-    deadline: getRelativeDateStr(2, 15, 0),
-    priority: 'Medie',
-    status: 'De făcut',
-    archived: false,
-    subtasks: [
-      { id: 's13', title: 'Test pe iOS', done: true },
-      { id: 's14', title: 'Test pe Android', done: false }
-    ],
-    driveLinks: [{ id: 'd6', name: 'Checklist_QA_App_v2.4.xlsx', url: 'https://drive.google.com' }],
-    comments: []
-  },
-  {
-    id: 't7',
-    title: 'Creare vizualuri Social Media pentru voluntari',
-    description: 'Set de template-uri editabile pentru paginile județene.',
-    projectId: 'p1',
-    milestone: 'Campanie Comunicare',
-    assigneeId: 'u8',
-    deadline: getRelativeDateStr(3, 16, 0),
-    priority: 'Medie',
-    status: 'Finalizat',
-    archived: false,
-    subtasks: [{ id: 's15', title: 'Export formate verticale', done: true }],
-    driveLinks: [{ id: 'd7', name: 'Folder_Kit_Vizual_SocialMedia', url: 'https://drive.google.com' }],
-    comments: []
-  },
-  {
-    id: 't8',
-    title: 'Pregătire raport intermediar grant mediu',
-    description: 'Centralizare indicatori financiari și narativi pentru trimestrul curent.',
-    projectId: 'p5',
-    milestone: 'Administrativ',
-    assigneeId: 'u12',
-    deadline: getRelativeDateStr(5, 13, 0),
-    priority: 'Ridicată',
-    status: 'De făcut',
-    archived: false,
-    subtasks: [],
-    driveLinks: [],
-    comments: []
-  }
-];
-
 const INITIAL_FUNDRAISING_TARGETS = [
   {
     id: 'ft1',
     campaignName: 'Prospectare Companii – Ziua de Curățenie Națională',
     projectId: 'p1',
     targetCompanies: 10000,
-    contacted: 4250,
-    replied: 1180,
-    meetingsAccepted: 290,
-    contractsSigned: 64,
+    contacted: 0,
+    replied: 0,
+    meetingsAccepted: 0,
+    contractsSigned: 0,
     archived: false
   },
   {
@@ -472,65 +347,10 @@ const INITIAL_FUNDRAISING_TARGETS = [
     campaignName: 'Parteneriate CSR & Voluntariat Corporates',
     projectId: 'p4',
     targetCompanies: 1500,
-    contacted: 680,
-    replied: 215,
-    meetingsAccepted: 78,
-    contractsSigned: 22,
-    archived: false
-  }
-];
-
-const INITIAL_PARTNERS = [
-  {
-    id: 'part1',
-    company: 'EcoRetail România',
-    contactName: 'Cătălin Vasilescu',
-    email: 'catalin.vasilescu@ecoretail.ro',
-    phone: '0722 111 222',
-    status: 'Ofertă trimisă',
-    nextFollowUp: getRelativeDateStr(0, 10, 0).split('T')[0],
-    projects: ['Ziua de Curățenie Națională', 'Corporates'],
-    estimatedValue: '15.000 EUR',
-    notes: 'Interesați de sponsorizarea sacilor și participarea a 200 de angajați.',
-    archived: false
-  },
-  {
-    id: 'part2',
-    company: 'TechFuture Bank',
-    contactName: 'Simona Neagu',
-    email: 'simona.neagu@techfuture.ro',
-    phone: '0744 333 444',
-    status: 'Semnat',
-    nextFollowUp: getRelativeDateStr(10, 10, 0).split('T')[0],
-    projects: ['Doers School', 'Aplicația LDIR'],
-    estimatedValue: '25.000 EUR',
-    notes: 'Partener principal pentru educație ecologică în școli.',
-    archived: false
-  },
-  {
-    id: 'part3',
-    company: 'GreenEnergy Group',
-    contactName: 'Dragoș Iordache',
-    email: 'dragos@greenenergy.ro',
-    phone: '0733 555 666',
-    status: 'Discuții',
-    nextFollowUp: getRelativeDateStr(-1, 10, 0).split('T')[0],
-    projects: ['Corporates'],
-    estimatedValue: '8.000 EUR',
-    notes: 'Doresc o acțiune de ecologizare în luna următoare.',
-    archived: false
-  },
-  {
-    id: 'part4',
-    company: 'AquaPure Beverages',
-    contactName: 'Raluca Toma',
-    email: 'raluca.toma@aquapure.ro',
-    phone: '0755 777 888',
-    status: 'Lead',
-    nextFollowUp: getRelativeDateStr(3, 10, 0).split('T')[0],
-    projects: ['Ziua de Curățenie Națională'],
-    estimatedValue: '10.000 EUR',
-    notes: 'Sponsorship în produse (apă pentru voluntari) + contribuție logistică.',
+    contacted: 0,
+    replied: 0,
+    meetingsAccepted: 0,
+    contractsSigned: 0,
     archived: false
   }
 ];
@@ -593,11 +413,11 @@ const INITIAL_USEFUL_LINKS = [
 ];
 
 const INITIAL_KPIS = [
-  { id: 'k1', projectId: 'p1', metric: 'Voluntari înscriși la nivel național', target: 150000, current: 98500, unit: 'voluntari' },
-  { id: 'k2', projectId: 'p1', metric: 'Coordonatori activi implicați', target: 41, current: 41, unit: 'coordonatori' },
-  { id: 'k3', projectId: 'p2', metric: 'Școli înscrise în Doers School', target: 120, current: 84, unit: 'școli' },
-  { id: 'k4', projectId: 'p3', metric: 'Mormane de deșeuri cartate în aplicație', target: 5000, current: 3420, unit: 'rapoarte' },
-  { id: 'k5', projectId: 'p4', metric: 'Companii partenere în acțiuni CSR', target: 25, current: 16, unit: 'companii' }
+  { id: 'k1', projectId: 'p1', metric: 'Voluntari înscriși la nivel național', target: 150000, current: 0, unit: 'voluntari' },
+  { id: 'k2', projectId: 'p1', metric: 'Coordonatori activi implicați', target: 41, current: 0, unit: 'coordonatori' },
+  { id: 'k3', projectId: 'p2', metric: 'Școli înscrise în Doers School', target: 120, current: 0, unit: 'școli' },
+  { id: 'k4', projectId: 'p3', metric: 'Mormane de deșeuri cartate în aplicație', target: 5000, current: 0, unit: 'rapoarte' },
+  { id: 'k5', projectId: 'p4', metric: 'Companii partenere în acțiuni CSR', target: 25, current: 0, unit: 'companii' }
 ];
 
 // ============================================================================
@@ -609,8 +429,7 @@ const getDeadlineStatus = (deadlineStr, status) => {
       type: 'done',
       label: 'Finalizat',
       badgeClass: 'bg-slate-100 text-slate-600 border-slate-300',
-      cardBorder: 'border-l-4 border-l-slate-400',
-      dotColor: 'bg-slate-400'
+      cardBorder: 'border-l-4 border-l-slate-400'
     };
   }
 
@@ -631,8 +450,7 @@ const getDeadlineStatus = (deadlineStr, status) => {
       type: 'overdue',
       label,
       badgeClass: 'bg-rose-100 text-rose-700 border-rose-300 font-semibold',
-      cardBorder: 'border-l-4 border-l-rose-500 bg-rose-50/30',
-      dotColor: 'bg-rose-500'
+      cardBorder: 'border-l-4 border-l-rose-500 bg-rose-50/30'
     };
   }
 
@@ -643,8 +461,7 @@ const getDeadlineStatus = (deadlineStr, status) => {
       type: 'urgent',
       label: isToday ? `Azi, ${timePart}` : `Mâine, ${timePart}`,
       badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
-      cardBorder: 'border-l-4 border-l-amber-500 bg-amber-50/20',
-      dotColor: 'bg-amber-500'
+      cardBorder: 'border-l-4 border-l-amber-500 bg-amber-50/20'
     };
   }
 
@@ -653,8 +470,7 @@ const getDeadlineStatus = (deadlineStr, status) => {
       type: 'week',
       label: formatRoDateTime(deadlineStr),
       badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
-      cardBorder: 'border-l-4 border-l-sky-500',
-      dotColor: 'bg-sky-500'
+      cardBorder: 'border-l-4 border-l-sky-500'
     };
   }
 
@@ -662,8 +478,7 @@ const getDeadlineStatus = (deadlineStr, status) => {
     type: 'future',
     label: formatRoDateTime(deadlineStr),
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    cardBorder: 'border-l-4 border-l-emerald-500',
-    dotColor: 'bg-emerald-500'
+    cardBorder: 'border-l-4 border-l-emerald-500'
   };
 };
 
@@ -705,12 +520,15 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [activeMemberId, setActiveMemberId] = useState('u1');
+
+  // Echipa reală, populată pe măsură ce colegii @letsdoitromania.ro se autentifică
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [activeMemberId, setActiveMemberId] = useState('');
 
   // Navigație & UI
-  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | my-tasks | projects | calendar | partners | useful-links | kpis
+  const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedProjectId, setSelectedProjectId] = useState('all');
-  const [projectViewMode, setProjectViewMode] = useState('kanban'); // kanban | list | calendar
+  const [projectViewMode, setProjectViewMode] = useState('kanban');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -720,7 +538,7 @@ export default function App() {
   const [fundraisingTargets, setFundraisingTargets] = useState(INITIAL_FUNDRAISING_TARGETS);
   const [partners, setPartners] = useState([]);
   const [usefulLinks, setUsefulLinks] = useState(INITIAL_USEFUL_LINKS);
-  const [kpis, setKpis] = useState([]);
+  const [kpis, setKpis] = useState(INITIAL_KPIS);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
   // Modale
@@ -741,6 +559,31 @@ export default function App() {
 
   const isAuthenticated = hasAuthorizedGoogleUser || isDemoMode;
 
+  const registerMemberProfile = async (memberObj) => {
+    setTeamMembers((prev) => {
+      const idx = prev.findIndex((m) => m.email === memberObj.email);
+      if (idx >= 0) {
+        const updated = [...prev];
+        updated[idx] = { ...updated[idx], ...memberObj, id: updated[idx].id };
+        return updated;
+      }
+      return [...prev, memberObj];
+    });
+    setActiveMemberId(memberObj.id);
+
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(
+          doc(db, 'artifacts', appId, 'public', 'data', 'teamMembers', memberObj.id),
+          memberObj,
+          { merge: true }
+        );
+      } catch (e) {
+        console.error('Eroare salvare membru echipă:', e);
+      }
+    }
+  };
+
   // Încărcare inițială din localStorage dacă există
   useEffect(() => {
     try {
@@ -753,6 +596,7 @@ export default function App() {
         if (saved.partners?.length) setPartners(saved.partners);
         if (saved.usefulLinks?.length) setUsefulLinks(saved.usefulLinks);
         if (saved.kpis?.length) setKpis(saved.kpis);
+        if (saved.teamMembers?.length) setTeamMembers(saved.teamMembers);
       }
     } catch (e) {
       // Ignorăm erorile de citire locală
@@ -771,13 +615,14 @@ export default function App() {
           fundraisingTargets,
           partners,
           usefulLinks,
-          kpis
+          kpis,
+          teamMembers
         })
       );
     } catch (e) {
       // Ignorăm eventualele erori de stocare locală
     }
-  }, [projects, tasks, fundraisingTargets, partners, usefulLinks, kpis, isDataLoaded]);
+  }, [projects, tasks, fundraisingTargets, partners, usefulLinks, kpis, teamMembers, isDataLoaded]);
 
   // Autentificare Firebase cu verificare domeniu @letsdoitromania.ro
   useEffect(() => {
@@ -799,10 +644,8 @@ export default function App() {
         }
         setAuthError('');
         setFirebaseUser(user);
-        const matched = TEAM_MEMBERS.find(
-          (m) => m.email.toLowerCase() === user.email.toLowerCase()
-        );
-        if (matched) setActiveMemberId(matched.id);
+        const memberObj = buildMemberFromAuthUser(user);
+        await registerMemberProfile(memberObj);
       } else {
         setFirebaseUser(null);
       }
@@ -811,7 +654,7 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Sincronizare Firestore
+  // Sincronizare Firestore (inclusiv membrii echipei care s-au autentificat)
   useEffect(() => {
     if (!hasAuthorizedGoogleUser || !db) return;
 
@@ -821,25 +664,47 @@ export default function App() {
     const kpisRef = collection(db, 'artifacts', appId, 'public', 'data', 'kpis');
     const linksRef = collection(db, 'artifacts', appId, 'public', 'data', 'usefulLinks');
     const targetsRef = collection(db, 'artifacts', appId, 'public', 'data', 'fundraisingTargets');
+    const membersRef = collection(db, 'artifacts', appId, 'public', 'data', 'teamMembers');
+
+    const unsubMembers = onSnapshot(membersRef, async (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const currentMember = buildMemberFromAuthUser(firebaseUser);
+      const hasCurrent = list.some((m) => m.email === currentMember.email);
+      if (!hasCurrent && currentMember.email) {
+        await setDoc(
+          doc(db, 'artifacts', appId, 'public', 'data', 'teamMembers', currentMember.id),
+          currentMember,
+          { merge: true }
+        );
+        setTeamMembers([...list, currentMember]);
+      } else {
+        setTeamMembers(list);
+      }
+      setActiveMemberId((prev) => prev || currentMember.id || list[0]?.id || '');
+    });
 
     const unsubTasks = onSnapshot(tasksRef, (snapshot) => {
       const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (list.length === 0 && !isDataLoaded) {
-        seedDemoDataToFirestore();
-      } else {
-        setTasks(list);
-        setIsDataLoaded(true);
-      }
+      setTasks(list);
+      setIsDataLoaded(true);
     });
 
-    const unsubProjects = onSnapshot(projectsRef, (snapshot) => {
+    const unsubProjects = onSnapshot(projectsRef, async (snapshot) => {
       const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (list.length > 0) setProjects(list);
+      if (list.length > 0) {
+        setProjects(list);
+      } else {
+        const batch = writeBatch(db);
+        INITIAL_PROJECTS.forEach((p) => {
+          batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'projects', p.id), p);
+        });
+        await batch.commit();
+      }
     });
 
     const unsubPartners = onSnapshot(partnersRef, (snapshot) => {
       const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (list.length > 0) setPartners(list);
+      setPartners(list);
     });
 
     const unsubKpis = onSnapshot(kpisRef, (snapshot) => {
@@ -858,6 +723,7 @@ export default function App() {
     });
 
     return () => {
+      unsubMembers();
       unsubTasks();
       unsubProjects();
       unsubPartners();
@@ -865,55 +731,23 @@ export default function App() {
       unsubLinks();
       unsubTargets();
     };
-  }, [hasAuthorizedGoogleUser]);
-
-  const seedDemoDataToFirestore = async () => {
-    const initialT = generateInitialTasks();
-    setTasks(initialT);
-    setPartners(INITIAL_PARTNERS);
-    setKpis(INITIAL_KPIS);
-    setProjects(INITIAL_PROJECTS);
-    setUsefulLinks(INITIAL_USEFUL_LINKS);
-    setFundraisingTargets(INITIAL_FUNDRAISING_TARGETS);
-    setIsDataLoaded(true);
-
-    if (!db || !hasAuthorizedGoogleUser) return;
-    try {
-      const batch = writeBatch(db);
-      INITIAL_PROJECTS.forEach((p) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'projects', p.id), p);
-      });
-      initialT.forEach((t) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'tasks', t.id), t);
-      });
-      INITIAL_PARTNERS.forEach((pt) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'partners', pt.id), pt);
-      });
-      INITIAL_KPIS.forEach((k) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', k.id), k);
-      });
-      INITIAL_USEFUL_LINKS.forEach((ul) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'usefulLinks', ul.id), ul);
-      });
-      INITIAL_FUNDRAISING_TARGETS.forEach((ft) => {
-        batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'fundraisingTargets', ft.id), ft);
-      });
-      await batch.commit();
-    } catch (e) {
-      console.error('Eroare la popularea datelor inițiale:', e);
-    }
-  };
+  }, [hasAuthorizedGoogleUser, firebaseUser]);
 
   const handleGoogleLogin = async () => {
     setAuthError('');
     if (!auth) {
+      const demoMember = {
+        id: 'demo_user',
+        name: 'Membru Demo LDIR',
+        role: 'Coordonator',
+        email: 'demo@letsdoitromania.ro',
+        color: 'bg-emerald-600',
+        initials: 'MD'
+      };
+      setTeamMembers((prev) => (prev.length ? prev : [demoMember]));
+      setActiveMemberId(demoMember.id);
       setIsDemoMode(true);
-      if (!isDataLoaded) {
-        setTasks(generateInitialTasks());
-        setPartners(INITIAL_PARTNERS);
-        setKpis(INITIAL_KPIS);
-        setIsDataLoaded(true);
-      }
+      setIsDataLoaded(true);
       return;
     }
 
@@ -932,12 +766,9 @@ export default function App() {
         );
         return;
       }
-      if (!isDataLoaded) {
-        setTasks(generateInitialTasks());
-        setPartners(INITIAL_PARTNERS);
-        setKpis(INITIAL_KPIS);
-        setIsDataLoaded(true);
-      }
+      const memberObj = buildMemberFromAuthUser(result.user);
+      await registerMemberProfile(memberObj);
+      setIsDataLoaded(true);
       showToast(`Autentificat ca ${result.user.email}`);
     } catch (err) {
       if (err?.code === 'auth/popup-closed-by-user') {
@@ -952,13 +783,18 @@ export default function App() {
 
   const handleDemoLogin = () => {
     setAuthError('');
+    const demoMember = {
+      id: 'demo_user',
+      name: 'Membru Demo LDIR',
+      role: 'Coordonator',
+      email: 'demo@letsdoitromania.ro',
+      color: 'bg-emerald-600',
+      initials: 'MD'
+    };
+    setTeamMembers((prev) => (prev.length ? prev : [demoMember]));
+    setActiveMemberId(demoMember.id);
     setIsDemoMode(true);
-    if (!isDataLoaded) {
-      setTasks(generateInitialTasks());
-      setPartners(INITIAL_PARTNERS);
-      setKpis(INITIAL_KPIS);
-      setIsDataLoaded(true);
-    }
+    setIsDataLoaded(true);
   };
 
   const handleLogout = async () => {
@@ -1131,7 +967,7 @@ export default function App() {
       .filter((t) => !t.archived)
       .map((t) => {
         const proj = projects.find((p) => p.id === t.projectId)?.name || 'General';
-        const member = TEAM_MEMBERS.find((m) => m.id === t.assigneeId)?.name || 'Nealocat';
+        const member = teamMembers.find((m) => m.id === t.assigneeId)?.name || 'Nealocat';
         return [
           t.id,
           `"${(t.title || '').replace(/"/g, '""')}"`,
@@ -1153,10 +989,22 @@ export default function App() {
     showToast('Export CSV generat!');
   };
 
-  const activeMember = useMemo(
-    () => TEAM_MEMBERS.find((m) => m.id === activeMemberId) || TEAM_MEMBERS[0],
-    [activeMemberId]
-  );
+  const activeMember = useMemo(() => {
+    if (teamMembers.length > 0) {
+      return teamMembers.find((m) => m.id === activeMemberId) || teamMembers[0];
+    }
+    if (firebaseUser?.email) {
+      return buildMemberFromAuthUser(firebaseUser);
+    }
+    return {
+      id: '',
+      name: 'Membru Echipă',
+      role: 'Membru Echipă LDIR',
+      email: '',
+      color: 'bg-emerald-600',
+      initials: 'ML'
+    };
+  }, [teamMembers, activeMemberId, firebaseUser]);
 
   // ============================================================================
   // ECRAN AUTENTIFICARE (@letsdoitromania.ro)
@@ -1185,8 +1033,8 @@ export default function App() {
             </div>
             <p className="leading-relaxed">
               Autentificarea se realizează exclusiv cu contul instituțional{' '}
-              <span className="font-mono font-semibold">@letsdoitromania.ro</span>. Toate task-urile,
-              proiectele, partenerii și KPI-urile sunt sincronizate în timp real.
+              <span className="font-mono font-semibold">@letsdoitromania.ro</span>. Colegii apar în
+              echipă automat pe măsură ce își activează contul.
             </p>
           </div>
 
@@ -1214,10 +1062,6 @@ export default function App() {
               Previzualizare rapidă (Mod Demo Local)
             </button>
           </div>
-
-          <div className="text-[11px] text-center text-slate-400">
-            12 membri activi • 5 proiecte strategice • Sincronizare Firestore
-          </div>
         </div>
       </div>
     );
@@ -1230,7 +1074,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-      {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1249,10 +1092,7 @@ export default function App() {
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className="text-left cursor-pointer"
-            >
+            <button onClick={() => setActiveTab('dashboard')} className="text-left cursor-pointer">
               <LdirLogo size="sm" />
             </button>
           </div>
@@ -1270,7 +1110,9 @@ export default function App() {
             </button>
 
             <div className="hidden md:flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/70">
-              <span className={`w-6 h-6 rounded-full ${activeMember.color} text-white text-[11px] font-bold flex items-center justify-center`}>
+              <span
+                className={`w-6 h-6 rounded-full ${activeMember.color} text-white text-[11px] font-bold flex items-center justify-center`}
+              >
                 {activeMember.initials}
               </span>
               <div className="text-xs leading-tight">
@@ -1420,22 +1262,28 @@ export default function App() {
               })}
           </div>
 
-          {/* Selector rapid membru activ */}
+          {/* Echipa înregistrată dinamic */}
           <div className="pt-4 border-t border-slate-200 space-y-2">
             <label className="block px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Profil Echipă (12)
+              Echipă Activă ({teamMembers.length})
             </label>
-            <select
-              value={activeMemberId}
-              onChange={(e) => setActiveMemberId(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 font-medium"
-            >
-              {TEAM_MEMBERS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.role})
-                </option>
-              ))}
-            </select>
+            {teamMembers.length > 0 ? (
+              <select
+                value={activeMember.id}
+                onChange={(e) => setActiveMemberId(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 font-medium"
+              >
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.email})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="px-2.5 text-[11px] text-slate-400">
+                Colegii apar aici pe măsură ce se conectează cu @letsdoitromania.ro.
+              </p>
+            )}
           </div>
         </aside>
 
@@ -1447,6 +1295,7 @@ export default function App() {
               projects={projects}
               partners={partners.filter((p) => !p.archived)}
               kpis={kpis}
+              teamMembers={teamMembers}
               onOpenTask={setSelectedTask}
               onNewTask={() => {
                 setNewTaskDefaultProject('p1');
@@ -1475,6 +1324,7 @@ export default function App() {
             <ProjectsView
               projects={projects}
               tasks={activeTasks}
+              teamMembers={teamMembers}
               selectedProjectId={selectedProjectId}
               onSelectProject={setSelectedProjectId}
               viewMode={projectViewMode}
@@ -1490,18 +1340,13 @@ export default function App() {
           )}
 
           {activeTab === 'calendar' && (
-            <CalendarView
-              tasks={activeTasks}
-              projects={projects}
-              onOpenTask={setSelectedTask}
-            />
+            <CalendarView tasks={activeTasks} projects={projects} onOpenTask={setSelectedTask} />
           )}
 
           {activeTab === 'partners' && (
             <PartnersView
               partners={partners.filter((p) => !p.archived)}
               fundraisingTargets={fundraisingTargets.filter((ft) => !ft.archived)}
-              projects={projects}
               onAddPartner={() => {
                 setEditingPartner(null);
                 setIsPartnerModalOpen(true);
@@ -1538,6 +1383,7 @@ export default function App() {
         <TaskDetailModal
           task={selectedTask}
           projects={projects}
+          teamMembers={teamMembers}
           activeMember={activeMember}
           onClose={() => setSelectedTask(null)}
           onSave={persistTask}
@@ -1551,6 +1397,7 @@ export default function App() {
           defaultProjectId={newTaskDefaultProject}
           defaultAssigneeId={activeMember.id}
           projects={projects}
+          teamMembers={teamMembers}
           onClose={() => setIsNewTaskModalOpen(false)}
           onCreate={handleCreateTask}
         />
@@ -1560,7 +1407,6 @@ export default function App() {
       {isPartnerModalOpen && (
         <PartnerModal
           partner={editingPartner}
-          projects={projects}
           onClose={() => {
             setIsPartnerModalOpen(false);
             setEditingPartner(null);
@@ -1607,6 +1453,7 @@ function DashboardView({
   projects,
   partners,
   kpis,
+  teamMembers,
   onOpenTask,
   onNewTask,
   onNavigateTab,
@@ -1653,7 +1500,6 @@ function DashboardView({
         </div>
       </div>
 
-      {/* Carduri KPI Rapide */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Întârziate / Urgente"
@@ -1686,7 +1532,6 @@ function DashboardView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Priorități & Termene apropiate */}
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-slate-900 flex items-center gap-2">
@@ -1701,47 +1546,52 @@ function DashboardView({
             </button>
           </div>
 
-          <div className="space-y-2.5">
-            {urgentAndOverdue.map((task) => {
-              const dl = getDeadlineStatus(task.deadline, task.status);
-              const proj = projects.find((p) => p.id === task.projectId);
-              const assignee = TEAM_MEMBERS.find((m) => m.id === task.assigneeId);
+          {urgentAndOverdue.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+              Nu există task-uri active încă. Adaugă primul task folosind butonul „Adaugă Task”.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {urgentAndOverdue.map((task) => {
+                const dl = getDeadlineStatus(task.deadline, task.status);
+                const proj = projects.find((p) => p.id === task.projectId);
+                const assignee = teamMembers.find((m) => m.id === task.assigneeId);
 
-              return (
-                <div
-                  key={task.id}
-                  onClick={() => onOpenTask(task)}
-                  className={`p-3.5 rounded-xl border border-slate-200/90 hover:border-slate-300 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${dl.cardBorder}`}
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="font-semibold text-sm text-slate-900 truncate">
-                      {task.title}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                      {proj && (
-                        <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                          <span
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: proj.color }}
-                          />
-                          {proj.name}
-                        </span>
-                      )}
-                      {assignee && <span>• {assignee.name}</span>}
-                    </div>
-                  </div>
-                  <span
-                    className={`text-[11px] px-2.5 py-1 rounded-full border shrink-0 self-start sm:self-center ${dl.badgeClass}`}
+                return (
+                  <div
+                    key={task.id}
+                    onClick={() => onOpenTask(task)}
+                    className={`p-3.5 rounded-xl border border-slate-200/90 hover:border-slate-300 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${dl.cardBorder}`}
                   >
-                    {dl.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-semibold text-sm text-slate-900 truncate">
+                        {task.title}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        {proj && (
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: proj.color }}
+                            />
+                            {proj.name}
+                          </span>
+                        )}
+                        {assignee && <span>• {assignee.name}</span>}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[11px] px-2.5 py-1 rounded-full border shrink-0 self-start sm:self-center ${dl.badgeClass}`}
+                    >
+                      {dl.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Progres Proiecte Strategice */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <h2 className="font-bold text-slate-900 flex items-center gap-2">
             <FolderKanban className="w-4 h-4 text-[#1E7F34]" />
@@ -1793,7 +1643,7 @@ function StatCard({ label, value, sub, icon, accent }) {
 }
 
 function MyTasksView({ tasks, projects, activeMember, onOpenTask, onUpdateStatus, onNewTask }) {
-  const [filter, setFilter] = useState('active'); // active | done | all
+  const [filter, setFilter] = useState('active');
   const myTasks = tasks.filter((t) => {
     if (t.assigneeId !== activeMember.id) return false;
     if (filter === 'active') return t.status !== 'Finalizat';
@@ -1808,7 +1658,7 @@ function MyTasksView({ tasks, projects, activeMember, onOpenTask, onUpdateStatus
           <h1 className="text-xl font-extrabold text-slate-900">
             Task-urile Mele – {activeMember.name}
           </h1>
-          <p className="text-xs text-slate-500">{activeMember.role}</p>
+          <p className="text-xs text-slate-500">{activeMember.email}</p>
         </div>
         <div className="flex items-center gap-2">
           {['active', 'done', 'all'].map((f) => (
@@ -1882,6 +1732,7 @@ function MyTasksView({ tasks, projects, activeMember, onOpenTask, onUpdateStatus
 function ProjectsView({
   projects,
   tasks,
+  teamMembers,
   selectedProjectId,
   onSelectProject,
   viewMode,
@@ -1970,7 +1821,6 @@ function ProjectsView({
         </div>
       </div>
 
-      {/* Filtre rapide proiecte */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
           onClick={() => onSelectProject('all')}
@@ -2005,7 +1855,10 @@ function ProjectsView({
           {columns.map((col) => {
             const colTasks = filteredTasks.filter((t) => t.status === col);
             return (
-              <div key={col} className="bg-slate-100/80 rounded-2xl p-3 space-y-3 border border-slate-200/70">
+              <div
+                key={col}
+                className="bg-slate-100/80 rounded-2xl p-3 space-y-3 border border-slate-200/70"
+              >
                 <div className="flex items-center justify-between px-1">
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${STATUS_STYLES[col]}`}>
                     {col}
@@ -2016,7 +1869,7 @@ function ProjectsView({
                 <div className="space-y-2.5">
                   {colTasks.map((task) => {
                     const dl = getDeadlineStatus(task.deadline, task.status);
-                    const assignee = TEAM_MEMBERS.find((m) => m.id === task.assigneeId);
+                    const assignee = teamMembers.find((m) => m.id === task.assigneeId);
                     const proj = projects.find((p) => p.id === task.projectId);
 
                     return (
@@ -2067,7 +1920,7 @@ function ProjectsView({
         <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
           {filteredTasks.map((task) => {
             const dl = getDeadlineStatus(task.deadline, task.status);
-            const assignee = TEAM_MEMBERS.find((m) => m.id === task.assigneeId);
+            const assignee = teamMembers.find((m) => m.id === task.assigneeId);
             return (
               <div
                 key={task.id}
@@ -2100,7 +1953,6 @@ function ProjectsView({
         </div>
       )}
 
-      {/* Documente Google Drive dedicate proiectului selectat */}
       {currentProject && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -2166,7 +2018,7 @@ function CalendarView({ tasks, projects, onOpenTask }) {
   const year = baseDate.getFullYear();
   const month = baseDate.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDayOfWeek = (baseDate.getDay() + 6) % 7; // Luni = 0
+  const firstDayOfWeek = (baseDate.getDay() + 6) % 7;
 
   const monthNames = [
     'Ianuarie', 'Februarie', 'Martie', 'Aprilie', 'Mai', 'Iunie',
@@ -2248,14 +2100,7 @@ function CalendarView({ tasks, projects, onOpenTask }) {
   );
 }
 
-function PartnersView({
-  partners,
-  fundraisingTargets,
-  projects,
-  onAddPartner,
-  onEditPartner,
-  onUpdateFundraisingTarget
-}) {
+function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartner, onUpdateFundraisingTarget }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2271,7 +2116,6 @@ function PartnersView({
         </button>
       </div>
 
-      {/* Ținte Prospectare */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {fundraisingTargets.map((ft) => {
           const pct =
@@ -2304,7 +2148,6 @@ function PartnersView({
         })}
       </div>
 
-      {/* Tabel Parteneri */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -2318,30 +2161,38 @@ function PartnersView({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
-            {partners.map((pt) => (
-              <tr key={pt.id} className="hover:bg-slate-50/70">
-                <td className="py-3 px-4 font-bold text-slate-900">{pt.company}</td>
-                <td className="py-3 px-4 text-slate-600">
-                  <div>{pt.contactName}</div>
-                  <div className="text-[11px] text-slate-400">{pt.email}</div>
-                </td>
-                <td className="py-3 px-4">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#1E7F34] font-semibold">
-                    {pt.status}
-                  </span>
-                </td>
-                <td className="py-3 px-4 text-slate-700 font-medium">{pt.nextFollowUp || '-'}</td>
-                <td className="py-3 px-4 font-semibold text-slate-800">{pt.estimatedValue || '-'}</td>
-                <td className="py-3 px-4 text-right">
-                  <button
-                    onClick={() => onEditPartner(pt)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
+            {partners.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-6 px-4 text-center text-slate-500">
+                  Nu există parteneri adăugați încă.
                 </td>
               </tr>
-            ))}
+            ) : (
+              partners.map((pt) => (
+                <tr key={pt.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 px-4 font-bold text-slate-900">{pt.company}</td>
+                  <td className="py-3 px-4 text-slate-600">
+                    <div>{pt.contactName}</div>
+                    <div className="text-[11px] text-slate-400">{pt.email}</div>
+                  </td>
+                  <td className="py-3 px-4">
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#1E7F34] font-semibold">
+                      {pt.status}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-slate-700 font-medium">{pt.nextFollowUp || '-'}</td>
+                  <td className="py-3 px-4 font-semibold text-slate-800">{pt.estimatedValue || '-'}</td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      onClick={() => onEditPartner(pt)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -2570,11 +2421,11 @@ function UsefulLinksView({ links, projects, onAddLink }) {
 // ============================================================================
 // 7. MODALE: TASK NOU, DETALII TASK, PARTENER
 // ============================================================================
-function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, onClose, onCreate }) {
+function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, teamMembers, onClose, onCreate }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [projectId, setProjectId] = useState(defaultProjectId || 'p1');
-  const [assigneeId, setAssigneeId] = useState(defaultAssigneeId || 'u1');
+  const [assigneeId, setAssigneeId] = useState(defaultAssigneeId || teamMembers[0]?.id || '');
   const [deadline, setDeadline] = useState(getRelativeDateStr(2, 17, 0));
   const [priority, setPriority] = useState('Ridicată');
   const [status, setStatus] = useState('De făcut');
@@ -2649,9 +2500,10 @@ function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, onClose, 
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
               >
-                {TEAM_MEMBERS.map((m) => (
+                <option value="">Nealocat încă</option>
+                {teamMembers.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {m.name} ({m.email})
                   </option>
                 ))}
               </select>
@@ -2721,12 +2573,12 @@ function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, onClose, 
   );
 }
 
-function TaskDetailModal({ task, projects, activeMember, onClose, onSave, onDelete }) {
+function TaskDetailModal({ task, projects, teamMembers, activeMember, onClose, onSave, onDelete }) {
   const [title, setTitle] = useState(task.title || '');
   const [description, setDescription] = useState(task.description || '');
   const [status, setStatus] = useState(task.status || 'De făcut');
   const [priority, setPriority] = useState(task.priority || 'Medie');
-  const [assigneeId, setAssigneeId] = useState(task.assigneeId || 'u1');
+  const [assigneeId, setAssigneeId] = useState(task.assigneeId || '');
   const [deadline, setDeadline] = useState(task.deadline || getRelativeDateStr(1));
   const [commentText, setCommentText] = useState('');
 
@@ -2832,7 +2684,8 @@ function TaskDetailModal({ task, projects, activeMember, onClose, onSave, onDele
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200"
               >
-                {TEAM_MEMBERS.map((m) => (
+                <option value="">Nealocat</option>
+                {teamMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
@@ -2860,7 +2713,6 @@ function TaskDetailModal({ task, projects, activeMember, onClose, onSave, onDele
           </div>
         </form>
 
-        {/* Comentarii */}
         <div className="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
           <div className="font-bold text-slate-800 flex items-center gap-1.5">
             <MessageSquare className="w-3.5 h-3.5" /> Comentarii Echipă ({(task.comments || []).length})
