@@ -3,8 +3,7 @@ import { initializeApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
@@ -31,7 +30,7 @@ import {
 } from "lucide-react";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDgpKVu4PeDPRdyg5ojzdw2Oe7ywiYfXhE",
+  apiKey: "AIzaSyDgpKVu4PeDPRdyg5ojzdw20e7ywiYfXhE",
   authDomain: "pm-ldir.firebaseapp.com",
   projectId: "pm-ldir",
   storageBucket: "pm-ldir.firebasestorage.app",
@@ -44,7 +43,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ hd: "letsdoitromania.ro" });
+googleProvider.setCustomParameters({ hd: "letsdoitromania.ro", prompt: "select_account" });
 
 const ALLOWED_DOMAIN = "@letsdoitromania.ro";
 
@@ -62,12 +61,6 @@ export default function App() {
     user.email.toLowerCase().endsWith(ALLOWED_DOMAIN);
 
   useEffect(() => {
-    getRedirectResult(auth).catch((err) => {
-      if (err?.code) {
-        setAuthError(`Eroare autentificare (${err.code}): ${err.message}`);
-      }
-    });
-
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       if (
         currentUser &&
@@ -108,7 +101,14 @@ export default function App() {
   const handleGoogleLogin = async () => {
     setAuthError("");
     try {
-      await signInWithRedirect(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const email = result.user?.email?.toLowerCase() || "";
+      if (!email.endsWith(ALLOWED_DOMAIN)) {
+        await signOut(auth);
+        setAuthError(
+          `Acces permis doar cu adrese ${ALLOWED_DOMAIN}. Ai ales: ${email}.`
+        );
+      }
     } catch (err) {
       setAuthError(
         `Autentificarea nu a reușit (${err?.code || "necunoscut"}): ${err?.message || "Încearcă din nou."}`
