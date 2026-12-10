@@ -3,7 +3,8 @@ import { initializeApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
@@ -61,6 +62,12 @@ export default function App() {
     user.email.toLowerCase().endsWith(ALLOWED_DOMAIN);
 
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      if (err?.code) {
+        setAuthError(`Eroare autentificare (${err.code}): ${err.message}`);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       if (
         currentUser &&
@@ -101,16 +108,11 @@ export default function App() {
   const handleGoogleLogin = async () => {
     setAuthError("");
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const email = result.user?.email?.toLowerCase() || "";
-      if (!email.endsWith(ALLOWED_DOMAIN)) {
-        await signOut(auth);
-        setAuthError(
-          `Acces permis doar cu adrese ${ALLOWED_DOMAIN}. Ai ales: ${email}.`
-        );
-      }
+      await signInWithRedirect(auth, googleProvider);
     } catch (err) {
-      setAuthError("Autentificarea nu a reușit. Încearcă din nou.");
+      setAuthError(
+        `Autentificarea nu a reușit (${err?.code || "necunoscut"}): ${err?.message || "Încearcă din nou."}`
+      );
     }
   };
 
