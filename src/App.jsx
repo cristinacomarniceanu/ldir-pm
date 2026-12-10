@@ -2609,3 +2609,169 @@ function TaskDetailModal({ task, projects, teamMembers, activeMember, onClose, o
       comments: [...(task.comments || []), newComment]
     });
     setCommentText('');
+    };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-extrabold text-base text-slate-900">Detalii Task</h2>
+            <p className="text-[11px] text-slate-500">
+              {projects.find((p) => p.id === task.projectId)?.name || 'General'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            handleSave(e);
+            onClose();
+          }}
+          className="space-y-3 text-xs"
+        >
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Titlu task"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold"
+          />
+          <textarea
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Descriere"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
+              {Object.keys(STATUS_STYLES).map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+            <select value={priority} onChange={(e) => setPriority(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
+              {Object.keys(PRIORITY_STYLES).map((pr) => (
+                <option key={pr} value={pr}>{pr}</option>
+              ))}
+            </select>
+            <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
+              <option value="">Nealocat încă</option>
+              {teamMembers.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+            <input
+              type="datetime-local"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Sigur ștergi acest task?')) onDelete(task.id);
+              }}
+              className="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" /> Șterge
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer">
+              Salvează
+            </button>
+          </div>
+        </form>
+
+        <div className="border-t border-slate-200 pt-3 space-y-2 text-xs">
+          <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
+            <MessageSquare className="w-4 h-4" /> Comentarii ({(task.comments || []).length})
+          </h3>
+          {(task.comments || []).map((c) => (
+            <div key={c.id} className="bg-slate-50 rounded-xl p-2.5">
+              <div className="font-semibold text-slate-800">{c.author}</div>
+              <div className="text-slate-600">{c.text}</div>
+            </div>
+          ))}
+          <form onSubmit={handleAddComment} className="flex gap-2">
+            <input
+              type="text"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Scrie un comentariu..."
+              className="flex-1 px-3 py-2 rounded-xl border border-slate-200"
+            />
+            <button type="submit" className="px-3 py-2 rounded-xl bg-slate-900 text-white font-semibold cursor-pointer">
+              Trimite
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PartnerModal({ partner, onClose, onSave }) {
+  const [form, setForm] = useState({
+    company: partner?.company || '',
+    contactName: partner?.contactName || '',
+    email: partner?.email || '',
+    status: partner?.status || 'De contactat',
+    nextFollowUp: partner?.nextFollowUp || '',
+    estimatedValue: partner?.estimatedValue || ''
+  });
+
+  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!form.company.trim()) return;
+    onSave({ ...(partner || {}), ...form, company: form.company.trim() });
+  };
+
+  const inputClass = 'w-full px-3 py-2 rounded-xl border border-slate-200';
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between">
+          <h2 className="font-extrabold text-base text-slate-900">
+            {partner ? 'Editează Partener' : 'Partener Nou'}
+          </h2>
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <input type="text" required value={form.company} onChange={update('company')} placeholder="Companie *" className={inputClass} />
+          <input type="text" value={form.contactName} onChange={update('contactName')} placeholder="Persoană de contact" className={inputClass} />
+          <input type="email" value={form.email} onChange={update('email')} placeholder="Email" className={inputClass} />
+          <select value={form.status} onChange={update('status')} className={inputClass}>
+            {['De contactat', 'Contactat', 'În discuții', 'Contract semnat', 'Refuzat'].map((st) => (
+              <option key={st} value={st}>{st}</option>
+            ))}
+          </select>
+          <label className="block font-semibold text-slate-700">
+            Următor follow-up
+            <input type="date" value={form.nextFollowUp} onChange={update('nextFollowUp')} className={`${inputClass} mt-1 font-normal`} />
+          </label>
+          <input type="text" value={form.estimatedValue} onChange={update('estimatedValue')} placeholder="Valoare estimată (ex: 5.000 lei)" className={inputClass} />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer">
+              Anulează
+            </button>
+            <button type="submit" className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer">
+              Salvează
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
