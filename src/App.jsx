@@ -1,299 +1,189 @@
-import React, { useEffect, useState } from "react";
-import { initializeApp } from "firebase/app";
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
-  signOut,
-  onAuthStateChanged,
-} from "firebase/auth";
+  signOut
+} from 'firebase/auth';
 import {
   getFirestore,
   collection,
-  addDoc,
+  doc,
+  setDoc,
   updateDoc,
   deleteDoc,
-  doc,
   onSnapshot,
-  query,
-  orderBy,
-  serverTimestamp,
-} from "firebase/firestore";
+  writeBatch
+} from 'firebase/firestore';
 import {
-  Plus,
-  Trash2,
-  CheckCircle2,
-  Circle,
-  LogOut,
+  LayoutDashboard,
+  CheckSquare,
   FolderKanban,
+  Calendar as CalendarIcon,
+  Handshake,
+  BarChart3,
+  Link2,
+  Plus,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  Search,
+  ExternalLink,
+  FileText,
+  MessageSquare,
+  ChevronLeft,
+  ChevronRight,
+  Users,
+  Sparkles,
+  Download,
+  Trash2,
+  Edit3,
+  Menu,
+  X,
+  LogOut,
+  LogIn,
+  ShieldCheck,
+  Copy,
+  ArrowRight,
+  CircleDot,
   AlertCircle,
-} from "lucide-react";
+  TrendingUp,
+  Target,
+  FolderOpen,
+  Archive,
+  RotateCcw
+} from 'lucide-react';
 
+// ============================================================================
+// 1. CONFIGURARE FIREBASE & PERSISTENȚĂ LOCALĂ (0 LEI, SINCRONIZARE ECHIPĂ)
+// ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyDgpKVu4PeDPRdyg5ojzdw2Oe7ywiYfXhE",
-  authDomain: "pm-ldir.firebaseapp.com",
-  projectId: "pm-ldir",
-  storageBucket: "pm-ldir.firebasestorage.app",
-  messagingSenderId: "15637027827",
-  appId: "1:15637027827:web:4ddfc358b5f3001543d086",
-  measurementId: "G-WZ5H8B6JGZ",
+  authDomain: 'pm-ldir.firebaseapp.com',
+  projectId: 'pm-ldir',
+  storageBucket: 'pm-ldir.firebasestorage.app',
+  messagingSenderId: '15637027827',
+  appId: '1:15637027827:web:4ddfc358b5f3001543d086',
+  measurementId: 'G-WZ5H8B6JGZ'
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ hd: "letsdoitromania.ro", prompt: "select_account" });
-
-const ALLOWED_DOMAIN = "@letsdoitromania.ro";
-
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState("");
-  const [tasks, setTasks] = useState([]);
-  const [title, setTitle] = useState("");
-  const [project, setProject] = useState("General");
-  const [filterProject, setFilterProject] = useState("Toate");
-
-  const isAuthorized =
-    Boolean(user?.email) &&
-    user.email.toLowerCase().endsWith(ALLOWED_DOMAIN);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      if (
-        currentUser &&
-        currentUser.email &&
-        !currentUser.email.toLowerCase().endsWith(ALLOWED_DOMAIN)
-      ) {
-        setAuthError(
-          `Folosește o adresă ${ALLOWED_DOMAIN}. Contul ${currentUser.email} nu are acces.`
-        );
-        signOut(auth);
-        setUser(null);
-      } else {
-        setUser(currentUser);
-      }
-      setAuthLoading(false);
-    });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (!isAuthorized) {
-      setTasks([]);
-      return;
-    }
-    const q = query(collection(db, "tasks"), orderBy("createdAt", "desc"));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        setTasks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-      (err) => {
-        console.error(err);
-      }
-    );
-    return () => unsub();
-  }, [isAuthorized]);
-
-  const handleGoogleLogin = async () => {
-    setAuthError("");
-    try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const email = result.user?.email?.toLowerCase() || "";
-      if (!email.endsWith(ALLOWED_DOMAIN)) {
-        await signOut(auth);
-        setAuthError(
-          `Acces permis doar cu adrese ${ALLOWED_DOMAIN}. Ai ales: ${email}.`
-        );
-      }
-    } catch (err) {
-      setAuthError(
-        `Autentificarea nu a reușit (${err?.code || "necunoscut"}): ${err?.message || "Încearcă din nou."}`
-      );
-    }
-  };
-
-  const handleAddTask = async (e) => {
-    e.preventDefault();
-    if (!title.trim() || !isAuthorized) return;
-    await addDoc(collection(db, "tasks"), {
-      title: title.trim(),
-      project: project.trim() || "General",
-      done: false,
-      createdBy: user.email,
-      createdAt: serverTimestamp(),
-    });
-    setTitle("");
-  };
-
-  const toggleDone = async (task) => {
-    if (!isAuthorized) return;
-    await updateDoc(doc(db, "tasks", task.id), { done: !task.done });
-  };
-
-  const removeTask = async (id) => {
-    if (!isAuthorized) return;
-    await deleteDoc(doc(db, "tasks", id));
-  };
-
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-700 font-sans">
-        Se încarcă...
-      </div>
-    );
-  }
-
-  if (!isAuthorized) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-lg">
-            <FolderKanban className="w-6 h-6" />
-            <span>LDIR Project Management</span>
-          </div>
-          <p className="text-sm text-slate-600">
-            Conectează-te cu contul tău Google <strong>@letsdoitromania.ro</strong>{" "}
-            pentru a vedea și actualiza task-urile echipei în timp real.
-          </p>
-
-          {authError && (
-            <div className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <button
-            onClick={handleGoogleLogin}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition cursor-pointer"
-          >
-            Conectare cu Google (@letsdoitromania.ro)
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const projects = ["Toate", ...Array.from(new Set(tasks.map((t) => t.project || "General")))];
-  const visibleTasks =
-    filterProject === "Toate"
-      ? tasks
-      : tasks.filter((t) => (t.project || "General") === filterProject);
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 font-semibold text-emerald-700">
-          <FolderKanban className="w-5 h-5" />
-          <span>LDIR PM</span>
-        </div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="text-slate-600 truncate max-w-[180px] sm:max-w-xs">
-            {user.email}
-          </span>
-          <button
-            onClick={() => signOut(auth)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Ieșire</span>
-          </button>
-        </div>
-      </header>
-
-      <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-5">
-        <form
-          onSubmit={handleAddTask}
-          className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-2.5"
-        >
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Adaugă un task nou..."
-            className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
-          />
-          <input
-            type="text"
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-            placeholder="Proiect"
-            className="sm:w-36 px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Adaugă</span>
-          </button>
-        </form>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {projects.map((proj) => (
-            <button
-              key={proj}
-              onClick={() => setFilterProject(proj)}
-              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
-                filterProject === proj
-                  ? "bg-emerald-600 text-white"
-                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {proj}
-            </button>
-          ))}
-        </div>
-
-        <div className="space-y-2">
-          {visibleTasks.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
-              Nu există task-uri încă. Adaugă primul task mai sus.
-            </div>
-          ) : (
-            visibleTasks.map((task) => (
-              <div
-                key={task.id}
-                className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3"
-              >
-                <button
-                  onClick={() => toggleDone(task)}
-                  className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
-                >
-                  {task.done ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Circle className="w-5 h-5 text-slate-400 shrink-0" />
-                  )}
-                  <span
-                    className={`text-sm truncate ${
-                      task.done ? "line-through text-slate-400" : "text-slate-800"
-                    }`}
-                  >
-                    {task.title}
-                  </span>
-                </button>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                    {task.project || "General"}
-                  </span>
-                  <button
-                    onClick={() => removeTask(task.id)}
-                    aria-label="Șterge task"
-                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </main>
-    </div>
-  );
+let app;
+let auth;
+let db;
+try {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (e) {
+  console.warn('Firebase rulează în mod fallback local:', e);
 }
+
+const appId = 'ldir-pm-app-v3';
+const LOCAL_STORAGE_KEY = 'ldir_pm_state_v3';
+const ALLOWED_DOMAIN = '@letsdoitromania.ro';
+
+// ============================================================================
+// 2. SIGLA OFICIALĂ LET'S DO IT, ROMÂNIA! (SVG VECTORIAL CU 7 CERCURI COLORATE)
+// ============================================================================
+function LdirLogo({ size = 'md', showTagline = false }) {
+  if (size === 'lg') {
+    return (
+      <div className="flex flex-col items-center select-none">
+        <svg
+          width="148"
+          height="148"
+          viewBox="0 0 150 150"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-label="Sigla Let's Do It, România!"
+        >
+          <circle cx="52" cy="32" r="22" fill="#E45B26" />
+          <path d="M38 25C46 18 57 19 64 26" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="45" cy="34" r="2.4" fill="#FFFFFF" />
+          <circle cx="57" cy="34" r="2.4" fill="#FFFFFF" />
+
+          <circle cx="95" cy="29" r="22" fill="#6E472B" />
+          <circle cx="87" cy="29" r="2.3" fill="#FFFFFF" />
+          <path d="M97 20H106V34H98" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+
+          <circle cx="35" cy="68" r="22" fill="#2E8B3B" />
+          <circle cx="29" cy="62" r="2.4" fill="#FFFFFF" />
+          <circle cx="42" cy="62" r="2.4" fill="#FFFFFF" />
+          <ellipse cx="35.5" cy="75" rx="7" ry="4.8" stroke="#FFFFFF" strokeWidth="2.7" fill="none" />
+
+          <circle cx="77" cy="66" r="22" fill="#1E6BB8" />
+          <path
+            d="M60 58L67 51L73 58L80 50L87 57L94 52"
+            stroke="#FFFFFF"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="70" cy="68" r="2.3" fill="#FFFFFF" />
+          <circle cx="83" cy="68" r="2.3" fill="#FFFFFF" />
+
+          <circle cx="115" cy="63" r="22" fill="#E7A829" />
+          <circle cx="107.5" cy="64" r="5.8" stroke="#FFFFFF" strokeWidth="2.6" />
+          <circle cx="122" cy="64" r="5.8" stroke="#FFFFFF" strokeWidth="2.6" />
+          <line x1="113.3" y1="64" x2="116.2" y2="64" stroke="#FFFFFF" strokeWidth="2.6" />
+
+          <circle cx="57" cy="107" r="22" fill="#C92A2A" />
+          <path d="M41 101C49 93 61 96 69 104" stroke="#FFFFFF" strokeWidth="2.7" strokeLinecap="round" />
+          <circle cx="51" cy="110" r="2.3" fill="#FFFFFF" />
+          <circle cx="63" cy="110" r="2.3" fill="#FFFFFF" />
+
+          <circle cx="99" cy="104" r="22" fill="#A6CE2E" />
+          <circle cx="91.5" cy="98" r="2.4" fill="#FFFFFF" />
+          <circle cx="106.5" cy="98" r="2.4" fill="#FFFFFF" />
+          <path d="M88 108C93.5 116 104 116 109.5 108" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+
+        <div className="text-center mt-1.5">
+          <div className="font-black text-[#1E7F34] text-xl tracking-wider uppercase leading-tight">
+            LET&apos;S DO IT
+          </div>
+          <div className="font-black text-[#1E7F34] text-2xl tracking-widest uppercase leading-none">
+            ROMANIA!
+          </div>
+          {showTagline && (
+            <p className="text-xs text-slate-500 font-semibold mt-2.5">
+              Project Management &amp; Coordonare Echipă (12 membri)
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const isSmall = size === 'sm';
+  return (
+    <div className="flex items-center gap-2.5 select-none">
+      <svg
+        width={isSmall ? 40 : 52}
+        height={isSmall ? 40 : 52}
+        viewBox="0 0 150 135"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="shrink-0"
+        aria-label="Sigla LDIR"
+      >
+        <circle cx="52" cy="28" r="21" fill="#E45B26" />
+        <path d="M39 22C46 16 56 17 62 23" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+        <circle cx="46" cy="30" r="2.2" fill="#FFFFFF" />
+        <circle cx="57" cy="30" r="2.2" fill="#FFFFFF" />
+
+        <circle cx="95" cy="25" r="21" fill="#6E472B" />
+        <circle cx="88" cy="25" r="2.2" fill="#FFFFFF" />
+        <path d="M97 17H105V30H98" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+        <circle cx="35" cy="64" r="21" fill="#2E8B3B" />
+        <circle cx="30" cy="58" r="2.2" fill="#FFFFFF" />
+        <circle cx="42" cy="58" r="2.2" fill="#FFFFFF" />
+        <ellipse cx="35.5" cy="70" rx="6.5" ry="4.4" stroke="#FFFFFF" strokeWidth="2.5" fill="none" />
+
+        <circle cx="77" cy="62" r="21" fill="#1E6BB8" />
+        <path d="M61 55L67 48L73 55L79 47L86 54L92 49" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="71" cy="64" r="2.2" fill="#FFFFFF" />
+        <circle cx="83" cy="64"
