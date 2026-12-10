@@ -60,7 +60,7 @@ import {
 // 1. CONFIGURARE FIREBASE & PERSISTENȚĂ LOCALĂ (0 LEI, SINCRONIZARE ECHIPĂ)
 // ============================================================================
 const firebaseConfig = {
-  apiKey: 'AIzaSyDgpKVu4PeDPRdyg5ojzdw20e7ywiYfXhE',
+  apiKey: "AIzaSyDgpKVu4PeDPRdyg5ojzdw2Oe7ywiYfXhE",
   authDomain: 'pm-ldir.firebaseapp.com',
   projectId: 'pm-ldir',
   storageBucket: 'pm-ldir.firebasestorage.app',
