@@ -45,7 +45,11 @@ import {
   ShieldCheck,
   ArrowRight,
   AlertCircle,
-  FolderOpen
+  FolderOpen,
+  Archive,
+  ArchiveRestore,
+  Palmtree,
+  CalendarPlus
 } from 'lucide-react';
 
 // ============================================================================
@@ -89,6 +93,17 @@ const AVATAR_COLORS = [
   'bg-rose-600',
   'bg-cyan-600',
   'bg-lime-600'
+];
+
+const PROJECT_COLORS = [
+  '#10B981',
+  '#3B82F6',
+  '#8B5CF6',
+  '#F97316',
+  '#06B6D4',
+  '#EC4899',
+  '#EAB308',
+  '#EF4444'
 ];
 
 const buildMemberFromAuthUser = (user) => {
@@ -330,6 +345,12 @@ const getRelativeDateStr = (daysOffset, hour = 14, minute = 0) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const getTodayDateOnly = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const INITIAL_FUNDRAISING_TARGETS = [
   {
     id: 'ft1',
@@ -413,16 +434,34 @@ const INITIAL_USEFUL_LINKS = [
 ];
 
 const INITIAL_KPIS = [
-  { id: 'k1', projectId: 'p1', metric: 'Voluntari înscriși la nivel național', target: 150000, current: 0, unit: 'voluntari' },
-  { id: 'k2', projectId: 'p1', metric: 'Coordonatori activi implicați', target: 41, current: 0, unit: 'coordonatori' },
-  { id: 'k3', projectId: 'p2', metric: 'Școli înscrise în Doers School', target: 120, current: 0, unit: 'școli' },
-  { id: 'k4', projectId: 'p3', metric: 'Mormane de deșeuri cartate în aplicație', target: 5000, current: 0, unit: 'rapoarte' },
-  { id: 'k5', projectId: 'p4', metric: 'Companii partenere în acțiuni CSR', target: 25, current: 0, unit: 'companii' }
+  { id: 'k1', projectId: 'p1', metric: 'Voluntari înscriși la nivel național', target: 150000, current: 0, unit: 'voluntari', archived: false },
+  { id: 'k2', projectId: 'p1', metric: 'Coordonatori activi implicați', target: 41, current: 0, unit: 'coordonatori', archived: false },
+  { id: 'k3', projectId: 'p2', metric: 'Școli înscrise în Doers School', target: 120, current: 0, unit: 'școli', archived: false },
+  { id: 'k4', projectId: 'p3', metric: 'Mormane de deșeuri cartate în aplicație', target: 5000, current: 0, unit: 'rapoarte', archived: false },
+  { id: 'k5', projectId: 'p4', metric: 'Companii partenere în acțiuni CSR', target: 25, current: 0, unit: 'companii', archived: false }
 ];
 
 // ============================================================================
-// 4. FUNCȚII UTILITARE PENTRU CULORI DEADLINE & FORMATARE
+// 4. FUNCȚII UTILITARE PENTRU CULORI DEADLINE, FORMATARE & GOOGLE CALENDAR
 // ============================================================================
+const formatRoDateTime = (isoStr) => {
+  if (!isoStr) return '-';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  const months = ['Ian', 'Feb', 'Mar', 'Apr', 'Mai', 'Iun', 'Iul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${months[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatRoDateOnly = (dateStr) => {
+  if (!dateStr) return '-';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  const months = ['Ian', 'Feb', 'Mar', 'Apr', 'Mai', 'Iun', 'Iul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mIdx = Math.max(0, Math.min(11, Number(parts[1]) - 1));
+  return `${Number(parts[2])} ${months[mIdx]} ${parts[0]}`;
+};
+
 const getDeadlineStatus = (deadlineStr, status) => {
   if (status === 'Finalizat') {
     return {
@@ -482,20 +521,39 @@ const getDeadlineStatus = (deadlineStr, status) => {
   };
 };
 
-const formatRoDateTime = (isoStr) => {
-  if (!isoStr) return '-';
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  const months = ['Ian', 'Feb', 'Mar', 'Apr', 'Mai', 'Iun', 'Iul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getDate()} ${months[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
 const normalizeUrl = (rawUrl) => {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return 'https://drive.google.com';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return 'https://' + trimmed;
+};
+
+const buildGoogleCalendarUrl = ({ title, details = '', startDateTime, endDateTime, isAllDay = false }) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  let datesParam = '';
+
+  if (isAllDay && startDateTime) {
+    const startClean = startDateTime.replace(/-/g, '');
+    const endBase = new Date((endDateTime || startDateTime) + 'T00:00:00');
+    endBase.setDate(endBase.getDate() + 1); // Google Calendar all-day end date is exclusive
+    const endClean = `${endBase.getFullYear()}${pad(endBase.getMonth() + 1)}${pad(endBase.getDate())}`;
+    datesParam = `${startClean}/${endClean}`;
+  } else {
+    const start = startDateTime ? new Date(startDateTime) : new Date();
+    const end = endDateTime ? new Date(endDateTime) : new Date(start.getTime() + 60 * 60 * 1000);
+    const fmt = (d) =>
+      `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    datesParam = `${fmt(start)}/${fmt(end)}`;
+  }
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: title || 'Activitate LDIR',
+    dates: datesParam,
+    details: details || 'Adăugat din platforma Project Management Let\'s Do It, România!'
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
 };
 
 const STATUS_STYLES = {
@@ -539,6 +597,7 @@ export default function App() {
   const [partners, setPartners] = useState([]);
   const [usefulLinks, setUsefulLinks] = useState(INITIAL_USEFUL_LINKS);
   const [kpis, setKpis] = useState(INITIAL_KPIS);
+  const [leaves, setLeaves] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
   // Modale
@@ -547,6 +606,8 @@ export default function App() {
   const [newTaskDefaultProject, setNewTaskDefaultProject] = useState('p1');
   const [isPartnerModalOpen, setIsPartnerModalOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState(null);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [googleCalPrompt, setGoogleCalPrompt] = useState(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -596,6 +657,7 @@ export default function App() {
         if (saved.partners?.length) setPartners(saved.partners);
         if (saved.usefulLinks?.length) setUsefulLinks(saved.usefulLinks);
         if (saved.kpis?.length) setKpis(saved.kpis);
+        if (saved.leaves?.length) setLeaves(saved.leaves);
         if (saved.teamMembers?.length) setTeamMembers(saved.teamMembers);
       }
     } catch (e) {
@@ -616,13 +678,14 @@ export default function App() {
           partners,
           usefulLinks,
           kpis,
+          leaves,
           teamMembers
         })
       );
     } catch (e) {
       // Ignorăm eventualele erori de stocare locală
     }
-  }, [projects, tasks, fundraisingTargets, partners, usefulLinks, kpis, teamMembers, isDataLoaded]);
+  }, [projects, tasks, fundraisingTargets, partners, usefulLinks, kpis, leaves, teamMembers, isDataLoaded]);
 
   // Autentificare Firebase cu verificare domeniu @letsdoitromania.ro
   useEffect(() => {
@@ -654,7 +717,7 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Sincronizare Firestore (inclusiv membrii echipei care s-au autentificat)
+  // Sincronizare Firestore (inclusiv membrii echipei și concediile)
   useEffect(() => {
     if (!hasAuthorizedGoogleUser || !db) return;
 
@@ -665,6 +728,7 @@ export default function App() {
     const linksRef = collection(db, 'artifacts', appId, 'public', 'data', 'usefulLinks');
     const targetsRef = collection(db, 'artifacts', appId, 'public', 'data', 'fundraisingTargets');
     const membersRef = collection(db, 'artifacts', appId, 'public', 'data', 'teamMembers');
+    const leavesRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaves');
 
     const unsubMembers = onSnapshot(membersRef, async (snapshot) => {
       const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -722,6 +786,11 @@ export default function App() {
       if (list.length > 0) setFundraisingTargets(list);
     });
 
+    const unsubLeaves = onSnapshot(leavesRef, (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setLeaves(list);
+    });
+
     return () => {
       unsubMembers();
       unsubTasks();
@@ -730,6 +799,7 @@ export default function App() {
       unsubKpis();
       unsubLinks();
       unsubTargets();
+      unsubLeaves();
     };
   }, [hasAuthorizedGoogleUser, firebaseUser]);
 
@@ -805,7 +875,11 @@ export default function App() {
     setFirebaseUser(null);
   };
 
-  // Operații CRUD Task-uri
+  // ============================================================================
+  // OPERAȚII CRUD + ARHIVARE / ȘTERGERE PENTRU TOATE ENTITĂȚILE
+  // ============================================================================
+
+  // 1. TASK-URI
   const persistTask = async (taskObj) => {
     setTasks((prev) => {
       const exists = prev.some((t) => t.id === taskObj.id);
@@ -836,6 +910,18 @@ export default function App() {
     await persistTask(taskObj);
     setIsNewTaskModalOpen(false);
     showToast('Task creat și sincronizat!');
+
+    const projName = projects.find((p) => p.id === taskObj.projectId)?.name || 'General LDIR';
+    setGoogleCalPrompt({
+      title: taskObj.title,
+      subtitle: `${projName} • ${formatRoDateTime(taskObj.deadline)}`,
+      url: buildGoogleCalendarUrl({
+        title: `[LDIR] ${taskObj.title}`,
+        details: `Proiect: ${projName}\nPrioritate: ${taskObj.priority}\n${taskObj.description || ''}`,
+        startDateTime: taskObj.deadline,
+        isAllDay: false
+      })
+    });
   };
 
   const handleUpdateTaskStatus = async (taskId, newStatus) => {
@@ -843,6 +929,14 @@ export default function App() {
     if (!target) return;
     await persistTask({ ...target, status: newStatus });
     showToast(`Status actualizat: ${newStatus}`);
+  };
+
+  const handleArchiveTask = async (taskId, archiveState = true) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    await persistTask({ ...target, archived: archiveState });
+    if (archiveState && selectedTask?.id === taskId) setSelectedTask(null);
+    showToast(archiveState ? 'Task mutat în Arhivate.' : 'Task restaurat din arhivă.');
   };
 
   const handleDeleteTask = async (taskId) => {
@@ -855,10 +949,126 @@ export default function App() {
         console.error(e);
       }
     }
-    showToast('Task șters.');
+    showToast('Task șters definitiv.');
   };
 
-  // Operații CRUD Parteneri
+  // 2. PROIECTE & DOCUMENTE DRIVE PER PROIECT
+  const handleCreateProject = async (projData) => {
+    const id = 'p_' + Date.now();
+    const newProj = {
+      id,
+      name: projData.name.trim(),
+      description: projData.description.trim(),
+      color: projData.color || PROJECT_COLORS[0],
+      archived: false,
+      milestones: [],
+      driveDocs: []
+    };
+    setProjects((prev) => [...prev, newProj]);
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', id), newProj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    setIsNewProjectModalOpen(false);
+    setSelectedProjectId(id);
+    setActiveTab('projects');
+    showToast('Proiect nou creat!');
+  };
+
+  const handleArchiveProject = async (projectId, archiveState = true) => {
+    const updated = projects.map((p) => (p.id === projectId ? { ...p, archived: archiveState } : p));
+    setProjects(updated);
+    if (archiveState && selectedProjectId === projectId) {
+      setSelectedProjectId('all');
+    }
+    const targetProj = updated.find((p) => p.id === projectId);
+    if (hasAuthorizedGoogleUser && db && targetProj) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId), targetProj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(archiveState ? 'Proiect mutat în Arhivate.' : 'Proiect restaurat din arhivă.');
+  };
+
+  const handleDeleteProject = async (projectId) => {
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    if (selectedProjectId === projectId) setSelectedProjectId('all');
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Proiect șters definitiv.');
+  };
+
+  const handleAddProjectDriveDoc = async (projectId, docItem) => {
+    const updatedProjects = projects.map((p) => {
+      if (p.id !== projectId) return p;
+      const newDoc = { ...docItem, id: 'pd_' + Date.now(), archived: false };
+      return { ...p, driveDocs: [newDoc, ...(p.driveDocs || [])] };
+    });
+    setProjects(updatedProjects);
+    const targetProj = updatedProjects.find((p) => p.id === projectId);
+    if (hasAuthorizedGoogleUser && db && targetProj) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId), targetProj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Document Drive adăugat la proiect!');
+  };
+
+  const handleArchiveProjectDriveDoc = async (projectId, docId, archiveState = true) => {
+    const updatedProjects = projects.map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        driveDocs: (p.driveDocs || []).map((d) =>
+          d.id === docId ? { ...d, archived: archiveState } : d
+        )
+      };
+    });
+    setProjects(updatedProjects);
+    const targetProj = updatedProjects.find((p) => p.id === projectId);
+    if (hasAuthorizedGoogleUser && db && targetProj) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId), targetProj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(archiveState ? 'Document Drive arhivat.' : 'Document Drive restaurat.');
+  };
+
+  const handleDeleteProjectDriveDoc = async (projectId, docId) => {
+    const updatedProjects = projects.map((p) => {
+      if (p.id !== projectId) return p;
+      return {
+        ...p,
+        driveDocs: (p.driveDocs || []).filter((d) => d.id !== docId)
+      };
+    });
+    setProjects(updatedProjects);
+    const targetProj = updatedProjects.find((p) => p.id === projectId);
+    if (hasAuthorizedGoogleUser && db && targetProj) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId), targetProj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Document Drive șters definitiv.');
+  };
+
+  // 3. PARTENERI & ȚINTE FUNDRAISING
   const handleSavePartner = async (partnerData) => {
     const id = partnerData.id || 'part_' + Date.now();
     const obj = { ...partnerData, id, archived: partnerData.archived ?? false };
@@ -878,49 +1088,33 @@ export default function App() {
     showToast('Partener salvat în CRM!');
   };
 
-  // Operații CRUD KPI
-  const handleUpdateKpiCurrent = async (kpiId, newCurrent) => {
-    const val = Math.max(0, Number(newCurrent) || 0);
-    setKpis((prev) => prev.map((k) => (k.id === kpiId ? { ...k, current: val } : k)));
+  const handleArchivePartner = async (partnerId, archiveState = true) => {
+    const target = partners.find((p) => p.id === partnerId);
+    if (!target) return;
+    const updated = { ...target, archived: archiveState };
+    setPartners((prev) => prev.map((p) => (p.id === partnerId ? updated : p)));
     if (hasAuthorizedGoogleUser && db) {
       try {
-        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', kpiId), { current: val });
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'partners', partnerId), updated);
       } catch (e) {
         console.error(e);
       }
     }
+    showToast(archiveState ? 'Partener mutat în Arhivate.' : 'Partener restaurat.');
   };
 
-  const handleAddKpi = async (kpiData) => {
-    const id = 'k_' + Date.now();
-    const obj = { ...kpiData, id };
-    setKpis((prev) => [...prev, obj]);
+  const handleDeletePartner = async (partnerId) => {
+    setPartners((prev) => prev.filter((p) => p.id !== partnerId));
     if (hasAuthorizedGoogleUser && db) {
       try {
-        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', id), obj);
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'partners', partnerId));
       } catch (e) {
         console.error(e);
       }
     }
-    showToast('Obiectiv KPI adăugat!');
+    showToast('Partener șters definitiv.');
   };
 
-  // Operații CRUD Link-uri Utile
-  const handleAddUsefulLink = async (linkData) => {
-    const id = 'ul_' + Date.now();
-    const obj = { ...linkData, id, archived: false };
-    setUsefulLinks((prev) => [obj, ...prev]);
-    if (hasAuthorizedGoogleUser && db) {
-      try {
-        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usefulLinks', id), obj);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    showToast('Link util adăugat în arhiva echipei!');
-  };
-
-  // Operații CRUD Ținte Fundraising
   const handleUpdateFundraisingTarget = async (updatedTarget) => {
     setFundraisingTargets((prev) =>
       prev.map((ft) => (ft.id === updatedTarget.id ? updatedTarget : ft))
@@ -938,26 +1132,196 @@ export default function App() {
     showToast('Ținta de prospectare a fost actualizată!');
   };
 
-  // Operații Documente Drive per Proiect
-  const handleAddProjectDriveDoc = async (projectId, docItem) => {
-    const updatedProjects = projects.map((p) => {
-      if (p.id !== projectId) return p;
-      const newDoc = { ...docItem, id: 'pd_' + Date.now(), archived: false };
-      return { ...p, driveDocs: [newDoc, ...(p.driveDocs || [])] };
-    });
-    setProjects(updatedProjects);
-    const targetProj = updatedProjects.find((p) => p.id === projectId);
-    if (hasAuthorizedGoogleUser && db && targetProj) {
+  const handleArchiveFundraisingTarget = async (targetId, archiveState = true) => {
+    const target = fundraisingTargets.find((ft) => ft.id === targetId);
+    if (!target) return;
+    const updated = { ...target, archived: archiveState };
+    setFundraisingTargets((prev) => prev.map((ft) => (ft.id === targetId ? updated : ft)));
+    if (hasAuthorizedGoogleUser && db) {
       try {
         await setDoc(
-          doc(db, 'artifacts', appId, 'public', 'data', 'projects', projectId),
-          targetProj
+          doc(db, 'artifacts', appId, 'public', 'data', 'fundraisingTargets', targetId),
+          updated
         );
       } catch (e) {
         console.error(e);
       }
     }
-    showToast('Document Drive adăugat la proiect!');
+    showToast(archiveState ? 'Campanie fundraising arhivată.' : 'Campanie fundraising restaurată.');
+  };
+
+  const handleDeleteFundraisingTarget = async (targetId) => {
+    setFundraisingTargets((prev) => prev.filter((ft) => ft.id !== targetId));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'fundraisingTargets', targetId));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Campanie fundraising ștearsă definitiv.');
+  };
+
+  // 4. KPI & IMPACT
+  const handleUpdateKpiCurrent = async (kpiId, newCurrent) => {
+    const val = Math.max(0, Number(newCurrent) || 0);
+    setKpis((prev) => prev.map((k) => (k.id === kpiId ? { ...k, current: val } : k)));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', kpiId), { current: val });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const handleAddKpi = async (kpiData) => {
+    const id = 'k_' + Date.now();
+    const obj = { ...kpiData, id, archived: false };
+    setKpis((prev) => [...prev, obj]);
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', id), obj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Obiectiv KPI adăugat!');
+  };
+
+  const handleArchiveKpi = async (kpiId, archiveState = true) => {
+    const target = kpis.find((k) => k.id === kpiId);
+    if (!target) return;
+    const updated = { ...target, archived: archiveState };
+    setKpis((prev) => prev.map((k) => (k.id === kpiId ? updated : k)));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', kpiId), updated);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(archiveState ? 'KPI mutat în Arhivate.' : 'KPI restaurat.');
+  };
+
+  const handleDeleteKpi = async (kpiId) => {
+    setKpis((prev) => prev.filter((k) => k.id !== kpiId));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kpis', kpiId));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('KPI șters definitiv.');
+  };
+
+  // 5. LINK-URI UTILE & DRIVE
+  const handleAddUsefulLink = async (linkData) => {
+    const id = 'ul_' + Date.now();
+    const obj = { ...linkData, id, archived: false };
+    setUsefulLinks((prev) => [obj, ...prev]);
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usefulLinks', id), obj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Link util adăugat în arhiva echipei!');
+  };
+
+  const handleArchiveUsefulLink = async (linkId, archiveState = true) => {
+    const target = usefulLinks.find((l) => l.id === linkId);
+    if (!target) return;
+    const updated = { ...target, archived: archiveState };
+    setUsefulLinks((prev) => prev.map((l) => (l.id === linkId ? updated : l)));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usefulLinks', linkId), updated);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(archiveState ? 'Link Drive mutat în Arhivate.' : 'Link Drive restaurat.');
+  };
+
+  const handleDeleteUsefulLink = async (linkId) => {
+    setUsefulLinks((prev) => prev.filter((l) => l.id !== linkId));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usefulLinks', linkId));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Link Drive șters definitiv.');
+  };
+
+  // 6. CONCEDII ECHIPĂ (CALENDAR)
+  const handleAddLeave = async (leaveData) => {
+    const id = 'lv_' + Date.now();
+    const member = teamMembers.find((m) => m.id === leaveData.memberId) || activeMember;
+    const obj = {
+      id,
+      memberId: member.id,
+      memberName: member.name,
+      memberInitials: member.initials,
+      memberColor: member.color || 'bg-amber-600',
+      startDate: leaveData.startDate,
+      endDate: leaveData.endDate >= leaveData.startDate ? leaveData.endDate : leaveData.startDate,
+      type: leaveData.type || 'Concediu de odihnă',
+      notes: (leaveData.notes || '').trim(),
+      archived: false
+    };
+    setLeaves((prev) => [obj, ...prev]);
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaves', id), obj);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(`Concediu înregistrat pentru ${obj.memberName}!`);
+
+    setGoogleCalPrompt({
+      title: `${obj.type} – ${obj.memberName}`,
+      subtitle: `${formatRoDateOnly(obj.startDate)} – ${formatRoDateOnly(obj.endDate)}`,
+      url: buildGoogleCalendarUrl({
+        title: `${obj.type} – ${obj.memberName} (${obj.memberInitials})`,
+        details: obj.notes || `Perioadă concediu echipă LDIR: ${obj.startDate} -> ${obj.endDate}`,
+        startDateTime: obj.startDate,
+        endDateTime: obj.endDate,
+        isAllDay: true
+      })
+    });
+  };
+
+  const handleArchiveLeave = async (leaveId, archiveState = true) => {
+    const target = leaves.find((l) => l.id === leaveId);
+    if (!target) return;
+    const updated = { ...target, archived: archiveState };
+    setLeaves((prev) => prev.map((l) => (l.id === leaveId ? updated : l)));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaves', leaveId), updated);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast(archiveState ? 'Concediu mutat în Arhivate.' : 'Concediu restaurat.');
+  };
+
+  const handleDeleteLeave = async (leaveId) => {
+    setLeaves((prev) => prev.filter((l) => l.id !== leaveId));
+    if (hasAuthorizedGoogleUser && db) {
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaves', leaveId));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    showToast('Concediu șters definitiv.');
   };
 
   // Export CSV rapid pentru raportări
@@ -1005,6 +1369,31 @@ export default function App() {
       initials: 'ML'
     };
   }, [teamMembers, activeMemberId, firebaseUser]);
+
+  // Număr total elemente arhivate (pentru badge în sidebar)
+  const totalArchivedCount = useMemo(() => {
+    const archivedTasks = tasks.filter((t) => t.archived).length;
+    const archivedProjects = projects.filter((p) => p.archived).length;
+    const archivedProjectDocs = projects.reduce(
+      (acc, p) => acc + (p.driveDocs || []).filter((d) => d.archived).length,
+      0
+    );
+    const archivedPartners = partners.filter((p) => p.archived).length;
+    const archivedTargets = fundraisingTargets.filter((ft) => ft.archived).length;
+    const archivedKpis = kpis.filter((k) => k.archived).length;
+    const archivedLinks = usefulLinks.filter((l) => l.archived).length;
+    const archivedLeaves = leaves.filter((lv) => lv.archived).length;
+    return (
+      archivedTasks +
+      archivedProjects +
+      archivedProjectDocs +
+      archivedPartners +
+      archivedTargets +
+      archivedKpis +
+      archivedLinks +
+      archivedLeaves
+    );
+  }, [tasks, projects, partners, fundraisingTargets, kpis, usefulLinks, leaves]);
 
   // ============================================================================
   // ECRAN AUTENTIFICARE (@letsdoitromania.ro)
@@ -1071,6 +1460,12 @@ export default function App() {
   // LAYOUT PRINCIPAL APLICAȚIE
   // ============================================================================
   const activeTasks = tasks.filter((t) => !t.archived);
+  const activeProjects = projects.filter((p) => !p.archived);
+  const activePartners = partners.filter((p) => !p.archived);
+  const activeKpis = kpis.filter((k) => !k.archived);
+  const activeLinks = usefulLinks.filter((l) => !l.archived);
+  const activeTargets = fundraisingTargets.filter((ft) => !ft.archived);
+  const activeLeaves = leaves.filter((lv) => !lv.archived);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
@@ -1100,7 +1495,9 @@ export default function App() {
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={() => {
-                setNewTaskDefaultProject(selectedProjectId !== 'all' ? selectedProjectId : 'p1');
+                setNewTaskDefaultProject(
+                  selectedProjectId !== 'all' ? selectedProjectId : activeProjects[0]?.id || 'p1'
+                );
                 setIsNewTaskModalOpen(true);
               }}
               className="bg-[#1E7F34] hover:bg-[#166529] text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
@@ -1171,7 +1568,7 @@ export default function App() {
                 setMobileMenuOpen(false);
               }}
               icon={<CalendarIcon className="w-4 h-4" />}
-              label="Calendar Echipă"
+              label="Calendar & Concedii"
             />
             <NavItem
               active={activeTab === 'partners'}
@@ -1200,13 +1597,29 @@ export default function App() {
               icon={<Link2 className="w-4 h-4" />}
               label="Link-uri & Drive"
             />
+            <NavItem
+              active={activeTab === 'archived'}
+              onClick={() => {
+                setActiveTab('archived');
+                setMobileMenuOpen(false);
+              }}
+              icon={<Archive className="w-4 h-4" />}
+              label="Arhivate"
+              badge={totalArchivedCount}
+            />
           </nav>
 
           {/* Secțiune Proiecte LDIR */}
           <div className="pt-4 border-t border-slate-200 space-y-2">
             <div className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
               <span>Proiecte LDIR</span>
-              <FolderKanban className="w-3.5 h-3.5" />
+              <button
+                onClick={() => setIsNewProjectModalOpen(true)}
+                title="Adaugă proiect nou"
+                className="p-1 rounded-lg hover:bg-emerald-50 text-slate-500 hover:text-[#1E7F34] cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             <button
@@ -1230,36 +1643,34 @@ export default function App() {
               </span>
             </button>
 
-            {projects
-              .filter((p) => !p.archived)
-              .map((proj) => {
-                const count = activeTasks.filter((t) => t.projectId === proj.id).length;
-                const isSelected = activeTab === 'projects' && selectedProjectId === proj.id;
-                return (
-                  <button
-                    key={proj.id}
-                    onClick={() => {
-                      setSelectedProjectId(proj.id);
-                      setActiveTab('projects');
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-50 text-[#1E7F34] font-semibold'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: proj.color }}
-                      />
-                      <span className="truncate">{proj.name}</span>
-                    </span>
-                    <span className="text-[11px] text-slate-400">{count}</span>
-                  </button>
-                );
-              })}
+            {activeProjects.map((proj) => {
+              const count = activeTasks.filter((t) => t.projectId === proj.id).length;
+              const isSelected = activeTab === 'projects' && selectedProjectId === proj.id;
+              return (
+                <button
+                  key={proj.id}
+                  onClick={() => {
+                    setSelectedProjectId(proj.id);
+                    setActiveTab('projects');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-50 text-[#1E7F34] font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: proj.color }}
+                    />
+                    <span className="truncate">{proj.name}</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Echipa înregistrată dinamic */}
@@ -1292,13 +1703,13 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               tasks={activeTasks}
-              projects={projects}
-              partners={partners.filter((p) => !p.archived)}
-              kpis={kpis}
+              projects={activeProjects}
+              partners={activePartners}
+              kpis={activeKpis}
               teamMembers={teamMembers}
               onOpenTask={setSelectedTask}
               onNewTask={() => {
-                setNewTaskDefaultProject('p1');
+                setNewTaskDefaultProject(activeProjects[0]?.id || 'p1');
                 setIsNewTaskModalOpen(true);
               }}
               onNavigateTab={setActiveTab}
@@ -1313,8 +1724,10 @@ export default function App() {
               activeMember={activeMember}
               onOpenTask={setSelectedTask}
               onUpdateStatus={handleUpdateTaskStatus}
+              onArchiveTask={(id) => handleArchiveTask(id, true)}
+              onDeleteTask={handleDeleteTask}
               onNewTask={() => {
-                setNewTaskDefaultProject('p1');
+                setNewTaskDefaultProject(activeProjects[0]?.id || 'p1');
                 setIsNewTaskModalOpen(true);
               }}
             />
@@ -1322,7 +1735,7 @@ export default function App() {
 
           {activeTab === 'projects' && (
             <ProjectsView
-              projects={projects}
+              projects={activeProjects}
               tasks={activeTasks}
               teamMembers={teamMembers}
               selectedProjectId={selectedProjectId}
@@ -1331,22 +1744,45 @@ export default function App() {
               onChangeViewMode={setProjectViewMode}
               onOpenTask={setSelectedTask}
               onUpdateStatus={handleUpdateTaskStatus}
+              onArchiveTask={(id) => handleArchiveTask(id, true)}
+              onDeleteTask={handleDeleteTask}
               onNewTask={(projId) => {
-                setNewTaskDefaultProject(projId && projId !== 'all' ? projId : 'p1');
+                setNewTaskDefaultProject(
+                  projId && projId !== 'all' ? projId : activeProjects[0]?.id || 'p1'
+                );
                 setIsNewTaskModalOpen(true);
               }}
+              onNewProject={() => setIsNewProjectModalOpen(true)}
+              onArchiveProject={(projId) => handleArchiveProject(projId, true)}
+              onDeleteProject={handleDeleteProject}
               onAddProjectDriveDoc={handleAddProjectDriveDoc}
+              onArchiveProjectDriveDoc={(projId, docId) =>
+                handleArchiveProjectDriveDoc(projId, docId, true)
+              }
+              onDeleteProjectDriveDoc={handleDeleteProjectDriveDoc}
             />
           )}
 
           {activeTab === 'calendar' && (
-            <CalendarView tasks={activeTasks} projects={projects} onOpenTask={setSelectedTask} />
+            <CalendarView
+              tasks={activeTasks}
+              projects={projects}
+              leaves={activeLeaves}
+              teamMembers={teamMembers}
+              activeMember={activeMember}
+              onOpenTask={setSelectedTask}
+              onAddLeave={handleAddLeave}
+              onArchiveLeave={(id) => handleArchiveLeave(id, true)}
+              onDeleteLeave={handleDeleteLeave}
+              onTriggerGoogleCal={setGoogleCalPrompt}
+            />
           )}
 
           {activeTab === 'partners' && (
             <PartnersView
-              partners={partners.filter((p) => !p.archived)}
-              fundraisingTargets={fundraisingTargets.filter((ft) => !ft.archived)}
+              partners={activePartners}
+              projects={projects}
+              fundraisingTargets={activeTargets}
               onAddPartner={() => {
                 setEditingPartner(null);
                 setIsPartnerModalOpen(true);
@@ -1355,24 +1791,62 @@ export default function App() {
                 setEditingPartner(pt);
                 setIsPartnerModalOpen(true);
               }}
+              onArchivePartner={(id) => handleArchivePartner(id, true)}
+              onDeletePartner={handleDeletePartner}
               onUpdateFundraisingTarget={handleUpdateFundraisingTarget}
+              onArchiveFundraisingTarget={(id) => handleArchiveFundraisingTarget(id, true)}
+              onDeleteFundraisingTarget={handleDeleteFundraisingTarget}
             />
           )}
 
           {activeTab === 'kpis' && (
             <KpisView
-              kpis={kpis}
-              projects={projects}
+              kpis={activeKpis}
+              projects={activeProjects}
               onUpdateCurrent={handleUpdateKpiCurrent}
               onAddKpi={handleAddKpi}
+              onArchiveKpi={(id) => handleArchiveKpi(id, true)}
+              onDeleteKpi={handleDeleteKpi}
             />
           )}
 
           {activeTab === 'useful-links' && (
             <UsefulLinksView
-              links={usefulLinks.filter((l) => !l.archived)}
-              projects={projects}
+              links={activeLinks}
+              projects={activeProjects}
               onAddLink={handleAddUsefulLink}
+              onArchiveLink={(id) => handleArchiveUsefulLink(id, true)}
+              onDeleteLink={handleDeleteUsefulLink}
+            />
+          )}
+
+          {activeTab === 'archived' && (
+            <ArchivedView
+              tasks={tasks.filter((t) => t.archived)}
+              projects={projects}
+              partners={partners.filter((p) => p.archived)}
+              fundraisingTargets={fundraisingTargets.filter((ft) => ft.archived)}
+              kpis={kpis.filter((k) => k.archived)}
+              usefulLinks={usefulLinks.filter((l) => l.archived)}
+              leaves={leaves.filter((lv) => lv.archived)}
+              onRestoreTask={(id) => handleArchiveTask(id, false)}
+              onDeleteTask={handleDeleteTask}
+              onRestoreProject={(id) => handleArchiveProject(id, false)}
+              onDeleteProject={handleDeleteProject}
+              onRestoreProjectDoc={(projId, docId) =>
+                handleArchiveProjectDriveDoc(projId, docId, false)
+              }
+              onDeleteProjectDoc={handleDeleteProjectDriveDoc}
+              onRestorePartner={(id) => handleArchivePartner(id, false)}
+              onDeletePartner={handleDeletePartner}
+              onRestoreTarget={(id) => handleArchiveFundraisingTarget(id, false)}
+              onDeleteTarget={handleDeleteFundraisingTarget}
+              onRestoreKpi={(id) => handleArchiveKpi(id, false)}
+              onDeleteKpi={handleDeleteKpi}
+              onRestoreLink={(id) => handleArchiveUsefulLink(id, false)}
+              onDeleteLink={handleDeleteUsefulLink}
+              onRestoreLeave={(id) => handleArchiveLeave(id, false)}
+              onDeleteLeave={handleDeleteLeave}
             />
           )}
         </main>
@@ -1387,7 +1861,21 @@ export default function App() {
           activeMember={activeMember}
           onClose={() => setSelectedTask(null)}
           onSave={persistTask}
+          onArchive={(id) => handleArchiveTask(id, true)}
           onDelete={handleDeleteTask}
+          onAddToGoogleCal={(t) => {
+            const projName = projects.find((p) => p.id === t.projectId)?.name || 'General LDIR';
+            setGoogleCalPrompt({
+              title: t.title,
+              subtitle: `${projName} • ${formatRoDateTime(t.deadline)}`,
+              url: buildGoogleCalendarUrl({
+                title: `[LDIR] ${t.title}`,
+                details: `Proiect: ${projName}\nPrioritate: ${t.priority}\n${t.description || ''}`,
+                startDateTime: t.deadline,
+                isAllDay: false
+              })
+            });
+          }}
         />
       )}
 
@@ -1396,7 +1884,7 @@ export default function App() {
         <NewTaskModal
           defaultProjectId={newTaskDefaultProject}
           defaultAssigneeId={activeMember.id}
-          projects={projects}
+          projects={activeProjects}
           teamMembers={teamMembers}
           onClose={() => setIsNewTaskModalOpen(false)}
           onCreate={handleCreateTask}
@@ -1407,11 +1895,28 @@ export default function App() {
       {isPartnerModalOpen && (
         <PartnerModal
           partner={editingPartner}
+          projects={activeProjects}
           onClose={() => {
             setIsPartnerModalOpen(false);
             setEditingPartner(null);
           }}
           onSave={handleSavePartner}
+        />
+      )}
+
+      {/* Modal Proiect Nou */}
+      {isNewProjectModalOpen && (
+        <NewProjectModal
+          onClose={() => setIsNewProjectModalOpen(false)}
+          onCreate={handleCreateProject}
+        />
+      )}
+
+      {/* Pop-up Sincronizare Google Calendar */}
+      {googleCalPrompt && (
+        <GoogleCalendarPromptModal
+          promptData={googleCalPrompt}
+          onClose={() => setGoogleCalPrompt(null)}
         />
       )}
     </div>
@@ -1598,30 +2103,28 @@ function DashboardView({
             Proiecte LDIR
           </h2>
           <div className="space-y-3.5">
-            {projects
-              .filter((p) => !p.archived)
-              .map((proj) => {
-                const pTasks = tasks.filter((t) => t.projectId === proj.id);
-                const doneCount = pTasks.filter((t) => t.status === 'Finalizat').length;
-                const pct = pTasks.length > 0 ? Math.round((doneCount / pTasks.length) * 100) : 0;
+            {projects.map((proj) => {
+              const pTasks = tasks.filter((t) => t.projectId === proj.id);
+              const doneCount = pTasks.filter((t) => t.status === 'Finalizat').length;
+              const pct = pTasks.length > 0 ? Math.round((doneCount / pTasks.length) * 100) : 0;
 
-                return (
-                  <div key={proj.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 truncate">{proj.name}</span>
-                      <span className="text-slate-500 font-medium">
-                        {doneCount}/{pTasks.length} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{ width: `${pct}%`, backgroundColor: proj.color }}
-                      />
-                    </div>
+              return (
+                <div key={proj.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 truncate">{proj.name}</span>
+                    <span className="text-slate-500 font-medium">
+                      {doneCount}/{pTasks.length} ({pct}%)
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${pct}%`, backgroundColor: proj.color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1642,7 +2145,16 @@ function StatCard({ label, value, sub, icon, accent }) {
   );
 }
 
-function MyTasksView({ tasks, projects, activeMember, onOpenTask, onUpdateStatus, onNewTask }) {
+function MyTasksView({
+  tasks,
+  projects,
+  activeMember,
+  onOpenTask,
+  onUpdateStatus,
+  onArchiveTask,
+  onDeleteTask,
+  onNewTask
+}) {
   const [filter, setFilter] = useState('active');
   const myTasks = tasks.filter((t) => {
     if (t.assigneeId !== activeMember.id) return false;
@@ -1707,19 +2219,35 @@ function MyTasksView({ tasks, projects, activeMember, onOpenTask, onUpdateStatus
                     </span>
                   </div>
                 </div>
-                <select
-                  value={task.status}
-                  onChange={(e) => onUpdateStatus(task.id, e.target.value)}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-xl border ${
-                    STATUS_STYLES[task.status] || 'bg-slate-100'
-                  }`}
-                >
-                  {Object.keys(STATUS_STYLES).map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={task.status}
+                    onChange={(e) => onUpdateStatus(task.id, e.target.value)}
+                    className={`text-xs font-semibold px-3 py-1.5 rounded-xl border ${
+                      STATUS_STYLES[task.status] || 'bg-slate-100'
+                    }`}
+                  >
+                    {Object.keys(STATUS_STYLES).map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => onArchiveTask(task.id)}
+                    title="Arhivează task"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Archive className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => onDeleteTask(task.id)}
+                    title="Șterge task"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             );
           })
@@ -1739,8 +2267,15 @@ function ProjectsView({
   onChangeViewMode,
   onOpenTask,
   onUpdateStatus,
+  onArchiveTask,
+  onDeleteTask,
   onNewTask,
-  onAddProjectDriveDoc
+  onNewProject,
+  onArchiveProject,
+  onDeleteProject,
+  onAddProjectDriveDoc,
+  onArchiveProjectDriveDoc,
+  onDeleteProjectDriveDoc
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [newDocName, setNewDocName] = useState('');
@@ -1813,11 +2348,41 @@ function ProjectsView({
           </div>
 
           <button
+            onClick={onNewProject}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Proiect Nou
+          </button>
+
+          <button
             onClick={() => onNewTask(selectedProjectId)}
             className="px-3 py-1.5 rounded-xl bg-[#1E7F34] hover:bg-[#166529] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Task Nou
           </button>
+
+          {currentProject && (
+            <>
+              <button
+                onClick={() => onArchiveProject(currentProject.id)}
+                title="Arhivează acest proiect"
+                className="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Archive className="w-3.5 h-3.5" /> Arhivează
+              </button>
+              <button
+                onClick={() => {
+                  if (window.confirm(`Sigur vrei să ștergi definitiv proiectul „${currentProject.name}”?`)) {
+                    onDeleteProject(currentProject.id);
+                  }
+                }}
+                title="Șterge definitiv proiectul"
+                className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Șterge
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1832,22 +2397,20 @@ function ProjectsView({
         >
           Toate ({tasks.length})
         </button>
-        {projects
-          .filter((p) => !p.archived)
-          .map((proj) => (
-            <button
-              key={proj.id}
-              onClick={() => onSelectProject(proj.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                selectedProjectId === proj.id
-                  ? 'bg-[#1E7F34] text-white'
-                  : 'bg-white border border-slate-200 text-slate-600'
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: proj.color }} />
-              {proj.name}
-            </button>
-          ))}
+        {projects.map((proj) => (
+          <button
+            key={proj.id}
+            onClick={() => onSelectProject(proj.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              selectedProjectId === proj.id
+                ? 'bg-[#1E7F34] text-white'
+                : 'bg-white border border-slate-200 text-slate-600'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: proj.color }} />
+            {proj.name}
+          </button>
+        ))}
       </div>
 
       {viewMode === 'kanban' ? (
@@ -1896,17 +2459,39 @@ function ProjectsView({
                         </div>
 
                         <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
-                          <span className="truncate max-w-[130px] font-medium">
+                          <span className="truncate max-w-[110px] font-medium">
                             {proj?.name || 'General'}
                           </span>
-                          {assignee && (
-                            <span
-                              title={assignee.name}
-                              className={`w-6 h-6 rounded-full ${assignee.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0`}
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onArchiveTask(task.id);
+                              }}
+                              title="Arhivează task"
+                              className="p-1 rounded-md text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
                             >
-                              {assignee.initials}
-                            </span>
-                          )}
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteTask(task.id);
+                              }}
+                              title="Șterge task"
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                            {assignee && (
+                              <span
+                                title={assignee.name}
+                                className={`w-6 h-6 rounded-full ${assignee.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0 ml-0.5`}
+                              >
+                                {assignee.initials}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -1918,38 +2503,58 @@ function ProjectsView({
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
-          {filteredTasks.map((task) => {
-            const dl = getDeadlineStatus(task.deadline, task.status);
-            const assignee = teamMembers.find((m) => m.id === task.assigneeId);
-            return (
-              <div
-                key={task.id}
-                className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
-              >
-                <div onClick={() => onOpenTask(task)} className="cursor-pointer space-y-1 flex-1">
-                  <div className="text-sm font-semibold text-slate-900">{task.title}</div>
-                  <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-                    <span>{assignee?.name || 'Nealocat'}</span>
-                    <span>•</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] border ${dl.badgeClass}`}>
-                      {dl.label}
-                    </span>
+          {filteredTasks.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">Nu există task-uri de afișat.</div>
+          ) : (
+            filteredTasks.map((task) => {
+              const dl = getDeadlineStatus(task.deadline, task.status);
+              const assignee = teamMembers.find((m) => m.id === task.assigneeId);
+              return (
+                <div
+                  key={task.id}
+                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                >
+                  <div onClick={() => onOpenTask(task)} className="cursor-pointer space-y-1 flex-1">
+                    <div className="text-sm font-semibold text-slate-900">{task.title}</div>
+                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                      <span>{assignee?.name || 'Nealocat'}</span>
+                      <span>•</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] border ${dl.badgeClass}`}>
+                        {dl.label}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={task.status}
+                      onChange={(e) => onUpdateStatus(task.id, e.target.value)}
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl border ${STATUS_STYLES[task.status]}`}
+                    >
+                      {Object.keys(STATUS_STYLES).map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => onArchiveTask(task.id)}
+                      title="Arhivează task"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                    >
+                      <Archive className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => onDeleteTask(task.id)}
+                      title="Șterge task"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <select
-                  value={task.status}
-                  onChange={(e) => onUpdateStatus(task.id, e.target.value)}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-xl border ${STATUS_STYLES[task.status]}`}
-                >
-                  {Object.keys(STATUS_STYLES).map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       )}
 
@@ -1964,19 +2569,39 @@ function ProjectsView({
             {(currentProject.driveDocs || [])
               .filter((d) => !d.archived)
               .map((docItem) => (
-                <a
+                <div
                   key={docItem.id}
-                  href={normalizeUrl(docItem.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition flex items-center justify-between gap-2"
+                  className="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/20 transition flex items-center justify-between gap-2"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800 truncate">{docItem.name}</div>
+                  <a
+                    href={normalizeUrl(docItem.url)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 flex-1"
+                  >
+                    <div className="text-xs font-semibold text-slate-800 truncate flex items-center gap-1.5">
+                      <span className="truncate">{docItem.name}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </div>
                     <div className="text-[11px] text-slate-500">{docItem.category}</div>
+                  </a>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => onArchiveProjectDriveDoc(currentProject.id, docItem.id)}
+                      title="Arhivează document"
+                      className="p-1 rounded-lg text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onDeleteProjectDriveDoc(currentProject.id, docItem.id)}
+                      title="Șterge document"
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
-                </a>
+                </div>
               ))}
           </div>
 
@@ -2008,8 +2633,30 @@ function ProjectsView({
   );
 }
 
-function CalendarView({ tasks, projects, onOpenTask }) {
+function CalendarView({
+  tasks,
+  projects,
+  leaves,
+  teamMembers,
+  activeMember,
+  onOpenTask,
+  onAddLeave,
+  onArchiveLeave,
+  onDeleteLeave,
+  onTriggerGoogleCal
+}) {
   const [monthOffset, setMonthOffset] = useState(0);
+  const [leaveMemberId, setLeaveMemberId] = useState(activeMember?.id || '');
+  const [leaveStart, setLeaveStart] = useState(getTodayDateOnly());
+  const [leaveEnd, setLeaveEnd] = useState(getTodayDateOnly());
+  const [leaveType, setLeaveType] = useState('Concediu de odihnă');
+  const [leaveNotes, setLeaveNotes] = useState('');
+
+  useEffect(() => {
+    if (!leaveMemberId && activeMember?.id) {
+      setLeaveMemberId(activeMember.id);
+    }
+  }, [activeMember, leaveMemberId]);
 
   const baseDate = new Date();
   baseDate.setDate(1);
@@ -2029,12 +2676,29 @@ function CalendarView({ tasks, projects, onOpenTask }) {
   for (let i = 0; i < firstDayOfWeek; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
+  const pad = (n) => String(n).padStart(2, '0');
+
+  const handleLeaveSubmit = (e) => {
+    e.preventDefault();
+    if (!leaveStart || !leaveEnd) return;
+    onAddLeave({
+      memberId: leaveMemberId || activeMember.id,
+      startDate: leaveStart,
+      endDate: leaveEnd < leaveStart ? leaveStart : leaveEnd,
+      type: leaveType,
+      notes: leaveNotes
+    });
+    setLeaveNotes('');
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Calendar Echipă</h1>
-          <p className="text-xs text-slate-500">Termene limită și repere pe zile</p>
+          <h1 className="text-xl font-extrabold text-slate-900">Calendar Echipă &amp; Concedii</h1>
+          <p className="text-xs text-slate-500">
+            Termene limită, zile de concediu cu inițialele colegilor și sincronizare Google Calendar
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -2055,6 +2719,7 @@ function CalendarView({ tasks, projects, onOpenTask }) {
         </div>
       </div>
 
+      {/* Grid Calendar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4">
         <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-slate-400 pb-2">
           {['Lun', 'Mar', 'Mie', 'Joi', 'Vin', 'Sâm', 'Dum'].map((dayName) => (
@@ -2063,20 +2728,58 @@ function CalendarView({ tasks, projects, onOpenTask }) {
         </div>
         <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {cells.map((day, idx) => {
-            if (!day) return <div key={`empty_${idx}`} className="h-24 bg-slate-50/40 rounded-xl" />;
+            if (!day) return <div key={`empty_${idx}`} className="h-28 bg-slate-50/40 rounded-xl" />;
+
+            const dayStr = `${year}-${pad(month + 1)}-${pad(day)}`;
             const dayTasks = tasks.filter((t) => {
               if (!t.deadline) return false;
               const dt = new Date(t.deadline);
               return dt.getFullYear() === year && dt.getMonth() === month && dt.getDate() === day;
             });
 
+            const dayLeaves = leaves.filter(
+              (lv) => lv.startDate <= dayStr && lv.endDate >= dayStr
+            );
+
             return (
               <div
                 key={day}
-                className="min-h-24 border border-slate-200/80 rounded-xl p-1.5 bg-white flex flex-col gap-1"
+                className={`min-h-28 border rounded-xl p-1.5 flex flex-col gap-1 ${
+                  dayLeaves.length > 0
+                    ? 'border-amber-300/90 bg-amber-50/30'
+                    : 'border-slate-200/80 bg-white'
+                }`}
               >
-                <div className="text-[11px] font-bold text-slate-700">{day}</div>
-                <div className="space-y-1 overflow-y-auto max-h-16">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-slate-700">{day}</span>
+                  {dayLeaves.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-end gap-0.5">
+                      {dayLeaves.map((lv) => (
+                        <span
+                          key={lv.id}
+                          title={`${lv.type}: ${lv.memberName} (${formatRoDateOnly(lv.startDate)} - ${formatRoDateOnly(lv.endDate)})`}
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold text-white shadow-2xs ${
+                            lv.memberColor || 'bg-amber-600'
+                          }`}
+                        >
+                          <Palmtree className="w-2.5 h-2.5 shrink-0" />
+                          {lv.memberInitials}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1 overflow-y-auto max-h-20">
+                  {dayLeaves.map((lv) => (
+                    <div
+                      key={`lbl_${lv.id}`}
+                      title={`${lv.type} – ${lv.memberName}`}
+                      className="text-[9px] font-bold text-amber-900 bg-amber-100/90 border border-amber-200 px-1.5 py-0.5 rounded truncate"
+                    >
+                      Concediu ({lv.memberInitials})
+                    </div>
+                  ))}
                   {dayTasks.map((t) => {
                     const proj = projects.find((p) => p.id === t.projectId);
                     return (
@@ -2096,17 +2799,197 @@ function CalendarView({ tasks, projects, onOpenTask }) {
           })}
         </div>
       </div>
+
+      {/* Secțiune Concedii */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Palmtree className="w-4 h-4 text-amber-600" />
+              Secțiune Concedii Echipă
+            </h2>
+            <p className="text-xs text-slate-500">
+              Selectează perioada concediului, iar calendarul se actualizează automat cu inițialele persoanei.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleLeaveSubmit}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80"
+        >
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Persoană</label>
+            <select
+              value={leaveMemberId}
+              onChange={(e) => setLeaveMemberId(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+            >
+              {teamMembers.length > 0 ? (
+                teamMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.initials})
+                  </option>
+                ))
+              ) : (
+                <option value={activeMember.id}>
+                  {activeMember.name} ({activeMember.initials})
+                </option>
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Tip</label>
+            <select
+              value={leaveType}
+              onChange={(e) => setLeaveType(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+            >
+              <option value="Concediu de odihnă">Concediu de odihnă</option>
+              <option value="Zi liberă">Zi liberă</option>
+              <option value="Concediu medical">Concediu medical</option>
+              <option value="Delegație / Teren">Delegație / Teren</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">De la data</label>
+            <input
+              type="date"
+              required
+              value={leaveStart}
+              onChange={(e) => {
+                setLeaveStart(e.target.value);
+                if (e.target.value > leaveEnd) setLeaveEnd(e.target.value);
+              }}
+              className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Până la data</label>
+            <input
+              type="date"
+              required
+              min={leaveStart}
+              value={leaveEnd}
+              onChange={(e) => setLeaveEnd(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Notă (opțional)</label>
+            <input
+              type="text"
+              value={leaveNotes}
+              onChange={(e) => setLeaveNotes(e.target.value)}
+              placeholder="Ex: Înlocuitor..."
+              className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="submit"
+              className="w-full px-3 py-2 rounded-xl bg-[#1E7F34] hover:bg-[#166529] text-white font-semibold cursor-pointer"
+            >
+              + Adaugă Concediu
+            </button>
+          </div>
+        </form>
+
+        {leaves.length === 0 ? (
+          <div className="text-center text-xs text-slate-500 py-4 border border-dashed border-slate-200 rounded-xl">
+            Nu există concedii programate încă.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {leaves.map((lv) => (
+              <div
+                key={lv.id}
+                className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/30 flex items-start justify-between gap-2"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-full ${lv.memberColor || 'bg-amber-600'} text-white text-xs font-extrabold flex items-center justify-center shrink-0`}
+                  >
+                    {lv.memberInitials}
+                  </span>
+                  <div className="min-w-0 text-xs">
+                    <div className="font-bold text-slate-900 truncate">{lv.memberName}</div>
+                    <div className="text-[11px] font-semibold text-amber-800">{lv.type}</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {formatRoDateOnly(lv.startDate)} – {formatRoDateOnly(lv.endDate)}
+                    </div>
+                    {lv.notes && <div className="text-[11px] text-slate-500 mt-0.5">{lv.notes}</div>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() =>
+                      onTriggerGoogleCal({
+                        title: `${lv.type} – ${lv.memberName}`,
+                        subtitle: `${formatRoDateOnly(lv.startDate)} – ${formatRoDateOnly(lv.endDate)}`,
+                        url: buildGoogleCalendarUrl({
+                          title: `${lv.type} – ${lv.memberName} (${lv.memberInitials})`,
+                          details: lv.notes || `Concediu echipă LDIR`,
+                          startDateTime: lv.startDate,
+                          endDateTime: lv.endDate,
+                          isAllDay: true
+                        })
+                      })
+                    }
+                    title="Adaugă în Google Calendar"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onArchiveLeave(lv.id)}
+                    title="Arhivează concediu"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-amber-700 hover:bg-amber-100 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onDeleteLeave(lv.id)}
+                    title="Șterge concediu"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartner, onUpdateFundraisingTarget }) {
+function PartnersView({
+  partners,
+  projects,
+  fundraisingTargets,
+  onAddPartner,
+  onEditPartner,
+  onArchivePartner,
+  onDeletePartner,
+  onUpdateFundraisingTarget,
+  onArchiveFundraisingTarget,
+  onDeleteFundraisingTarget
+}) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900">Parteneri, Sponsori &amp; Fundraising</h1>
-          <p className="text-xs text-slate-500">Pipeline companii, follow-up-uri și ținte de prospectare</p>
+          <p className="text-xs text-slate-500">
+            Pipeline companii pe proiecte finanțate, follow-up-uri și ținte de prospectare
+          </p>
         </div>
         <button
           onClick={onAddPartner}
@@ -2126,14 +3009,30 @@ function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartne
             <div key={ft.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="font-bold text-sm text-slate-900">{ft.campaignName}</div>
-                <button
-                  onClick={() =>
-                    onUpdateFundraisingTarget({ ...ft, contacted: ft.contacted + 50 })
-                  }
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1E7F34] hover:bg-emerald-100 cursor-pointer"
-                >
-                  +50 contactate
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() =>
+                      onUpdateFundraisingTarget({ ...ft, contacted: ft.contacted + 50 })
+                    }
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1E7F34] hover:bg-emerald-100 cursor-pointer"
+                  >
+                    +50 contactate
+                  </button>
+                  <button
+                    onClick={() => onArchiveFundraisingTarget(ft.id)}
+                    title="Arhivează campanie"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onDeleteFundraisingTarget(ft.id)}
+                    title="Șterge campanie"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="text-xs text-slate-600 flex flex-wrap gap-3">
                 <span>Contactate: <strong>{ft.contacted}</strong> / {ft.targetCompanies}</span>
@@ -2153,6 +3052,7 @@ function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartne
           <thead>
             <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400 bg-slate-50/60">
               <th className="py-3 px-4">Companie</th>
+              <th className="py-3 px-4">Proiect Finanțat</th>
               <th className="py-3 px-4">Contact</th>
               <th className="py-3 px-4">Status</th>
               <th className="py-3 px-4">Următor Follow-up</th>
@@ -2163,35 +3063,68 @@ function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartne
           <tbody className="divide-y divide-slate-100 text-xs">
             {partners.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-6 px-4 text-center text-slate-500">
+                <td colSpan={7} className="py-6 px-4 text-center text-slate-500">
                   Nu există parteneri adăugați încă.
                 </td>
               </tr>
             ) : (
-              partners.map((pt) => (
-                <tr key={pt.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4 font-bold text-slate-900">{pt.company}</td>
-                  <td className="py-3 px-4 text-slate-600">
-                    <div>{pt.contactName}</div>
-                    <div className="text-[11px] text-slate-400">{pt.email}</div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#1E7F34] font-semibold">
-                      {pt.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-700 font-medium">{pt.nextFollowUp || '-'}</td>
-                  <td className="py-3 px-4 font-semibold text-slate-800">{pt.estimatedValue || '-'}</td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => onEditPartner(pt)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))
+              partners.map((pt) => {
+                const proj = projects.find((p) => p.id === pt.projectId);
+                return (
+                  <tr key={pt.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-bold text-slate-900">{pt.company}</td>
+                    <td className="py-3 px-4">
+                      {proj ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: proj.color }}
+                          />
+                          {proj.name}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 font-medium">General / Toate</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">
+                      <div>{pt.contactName}</div>
+                      <div className="text-[11px] text-slate-400">{pt.email}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-[#1E7F34] font-semibold">
+                        {pt.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-700 font-medium">{pt.nextFollowUp || '-'}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">{pt.estimatedValue || '-'}</td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => onEditPartner(pt)}
+                          title="Editează partener"
+                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => onArchivePartner(pt.id)}
+                          title="Arhivează partener"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                        >
+                          <Archive className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => onDeletePartner(pt.id)}
+                          title="Șterge partener"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -2200,12 +3133,12 @@ function PartnersView({ partners, fundraisingTargets, onAddPartner, onEditPartne
   );
 }
 
-function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi }) {
+function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi, onArchiveKpi, onDeleteKpi }) {
   const [metric, setMetric] = useState('');
   const [target, setTarget] = useState(100);
   const [current, setCurrent] = useState(0);
   const [unit, setUnit] = useState('unități');
-  const [projectId, setProjectId] = useState('p1');
+  const [projectId, setProjectId] = useState(projects[0]?.id || 'p1');
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -2218,6 +3151,7 @@ function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi }) {
       projectId
     });
     setMetric('');
+    setCurrent(0);
   };
 
   return (
@@ -2238,7 +3172,23 @@ function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi }) {
                 <span className="text-[11px] font-bold text-slate-500 uppercase">
                   {proj?.name || 'General'}
                 </span>
-                <span className="text-xs font-extrabold text-[#1E7F34]">{pct}%</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-extrabold text-[#1E7F34] mr-1">{pct}%</span>
+                  <button
+                    onClick={() => onArchiveKpi(k.id)}
+                    title="Arhivează KPI"
+                    className="p-1 rounded-lg text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onDeleteKpi(k.id)}
+                    title="Șterge KPI"
+                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="font-bold text-sm text-slate-900">{k.metric}</div>
               <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -2246,7 +3196,7 @@ function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi }) {
               </div>
               <div className="flex items-center justify-between text-xs pt-1">
                 <span className="text-slate-600">
-                  Țintă: <strong>{k.target.toLocaleString('ro-RO')}</strong> {k.unit}
+                  Țintă: <strong>{Number(k.target || 0).toLocaleString('ro-RO')}</strong> {k.unit}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span className="text-slate-500">Actual:</span>
@@ -2310,7 +3260,7 @@ function KpisView({ kpis, projects, onUpdateCurrent, onAddKpi }) {
   );
 }
 
-function UsefulLinksView({ links, projects, onAddLink }) {
+function UsefulLinksView({ links, projects, onAddLink, onArchiveLink, onDeleteLink }) {
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [projectId, setProjectId] = useState('general');
@@ -2343,11 +3293,8 @@ function UsefulLinksView({ links, projects, onAddLink }) {
         {links.map((item) => {
           const proj = projects.find((p) => p.id === item.projectId);
           return (
-            <a
+            <div
               key={item.id}
-              href={normalizeUrl(item.url)}
-              target="_blank"
-              rel="noreferrer"
               className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-400 p-4 space-y-2 transition flex flex-col justify-between"
             >
               <div className="space-y-1.5">
@@ -2355,9 +3302,40 @@ function UsefulLinksView({ links, projects, onAddLink }) {
                   <span className="text-[11px] font-bold text-[#1E7F34] bg-emerald-50 px-2.5 py-0.5 rounded-full">
                     {item.category}
                   </span>
-                  <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => onArchiveLink(item.id)}
+                      title="Arhivează link"
+                      className="p-1 rounded-lg text-slate-400 hover:text-amber-700 hover:bg-amber-50 cursor-pointer"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onDeleteLink(item.id)}
+                      title="Șterge link"
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                    <a
+                      href={normalizeUrl(item.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Deschide link"
+                      className="p-1 rounded-lg text-slate-400 hover:text-[#1E7F34] hover:bg-emerald-50"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
                 </div>
-                <div className="font-bold text-sm text-slate-900">{item.title}</div>
+                <a
+                  href={normalizeUrl(item.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block font-bold text-sm text-slate-900 hover:text-[#1E7F34] transition"
+                >
+                  {item.title}
+                </a>
                 {item.description && (
                   <p className="text-xs text-slate-500 line-clamp-2">{item.description}</p>
                 )}
@@ -2365,7 +3343,7 @@ function UsefulLinksView({ links, projects, onAddLink }) {
               <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-100">
                 {proj ? proj.name : 'General Echipă'}
               </div>
-            </a>
+            </div>
           );
         })}
       </div>
@@ -2419,12 +3397,209 @@ function UsefulLinksView({ links, projects, onAddLink }) {
 }
 
 // ============================================================================
-// 7. MODALE: TASK NOU, DETALII TASK, PARTENER
+// SECȚIUNE CENTRALIZATĂ: ARHIVATE
+// ============================================================================
+function ArchivedView({
+  tasks,
+  projects,
+  partners,
+  fundraisingTargets,
+  kpis,
+  usefulLinks,
+  leaves,
+  onRestoreTask,
+  onDeleteTask,
+  onRestoreProject,
+  onDeleteProject,
+  onRestoreProjectDoc,
+  onDeleteProjectDoc,
+  onRestorePartner,
+  onDeletePartner,
+  onRestoreTarget,
+  onDeleteTarget,
+  onRestoreKpi,
+  onDeleteKpi,
+  onRestoreLink,
+  onDeleteLink,
+  onRestoreLeave,
+  onDeleteLeave
+}) {
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
+  const archivedProjects = projects.filter((p) => p.archived);
+  const archivedProjectDocs = projects.flatMap((p) =>
+    (p.driveDocs || [])
+      .filter((d) => d.archived)
+      .map((d) => ({ ...d, projectId: p.id, projectName: p.name }))
+  );
+
+  const items = [
+    ...tasks.map((t) => ({
+      uid: `task_${t.id}`,
+      category: 'tasks',
+      badge: 'Task',
+      title: t.title,
+      subtitle: `${projects.find((p) => p.id === t.projectId)?.name || 'General'} • Status: ${t.status}`,
+      onRestore: () => onRestoreTask(t.id),
+      onDelete: () => onDeleteTask(t.id)
+    })),
+    ...archivedProjects.map((p) => ({
+      uid: `proj_${p.id}`,
+      category: 'projects',
+      badge: 'Proiect',
+      title: p.name,
+      subtitle: p.description || 'Proiect LDIR',
+      onRestore: () => onRestoreProject(p.id),
+      onDelete: () => onDeleteProject(p.id)
+    })),
+    ...archivedProjectDocs.map((d) => ({
+      uid: `pdoc_${d.projectId}_${d.id}`,
+      category: 'links',
+      badge: 'Document Drive',
+      title: d.name,
+      subtitle: `Proiect: ${d.projectName} • ${d.category}`,
+      onRestore: () => onRestoreProjectDoc(d.projectId, d.id),
+      onDelete: () => onDeleteProjectDoc(d.projectId, d.id)
+    })),
+    ...usefulLinks.map((l) => ({
+      uid: `link_${l.id}`,
+      category: 'links',
+      badge: 'Link Drive',
+      title: l.title,
+      subtitle: `${l.category} • ${l.url}`,
+      onRestore: () => onRestoreLink(l.id),
+      onDelete: () => onDeleteLink(l.id)
+    })),
+    ...kpis.map((k) => ({
+      uid: `kpi_${k.id}`,
+      category: 'kpis',
+      badge: 'KPI & Impact',
+      title: k.metric,
+      subtitle: `Actual: ${k.current} / ${k.target} ${k.unit}`,
+      onRestore: () => onRestoreKpi(k.id),
+      onDelete: () => onDeleteKpi(k.id)
+    })),
+    ...partners.map((pt) => ({
+      uid: `part_${pt.id}`,
+      category: 'partners',
+      badge: 'Partener',
+      title: pt.company,
+      subtitle: `Status: ${pt.status} • Valoare: ${pt.estimatedValue || '-'}`,
+      onRestore: () => onRestorePartner(pt.id),
+      onDelete: () => onDeletePartner(pt.id)
+    })),
+    ...fundraisingTargets.map((ft) => ({
+      uid: `ft_${ft.id}`,
+      category: 'partners',
+      badge: 'Campanie Fundraising',
+      title: ft.campaignName,
+      subtitle: `Contactate: ${ft.contacted} / ${ft.targetCompanies}`,
+      onRestore: () => onRestoreTarget(ft.id),
+      onDelete: () => onDeleteTarget(ft.id)
+    })),
+    ...leaves.map((lv) => ({
+      uid: `lv_${lv.id}`,
+      category: 'leaves',
+      badge: 'Concediu',
+      title: `${lv.memberName} (${lv.memberInitials}) – ${lv.type}`,
+      subtitle: `${formatRoDateOnly(lv.startDate)} – ${formatRoDateOnly(lv.endDate)}`,
+      onRestore: () => onRestoreLeave(lv.id),
+      onDelete: () => onDeleteLeave(lv.id)
+    }))
+  ];
+
+  const filtered =
+    categoryFilter === 'all' ? items : items.filter((i) => i.category === categoryFilter);
+
+  const tabs = [
+    { id: 'all', label: `Toate (${items.length})` },
+    { id: 'tasks', label: 'Task-uri' },
+    { id: 'projects', label: 'Proiecte' },
+    { id: 'kpis', label: 'KPI & Impact' },
+    { id: 'links', label: 'Link-uri & Drive' },
+    { id: 'partners', label: 'Parteneri & Fundraising' },
+    { id: 'leaves', label: 'Concedii' }
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+          <Archive className="w-5 h-5 text-amber-600" />
+          Elemente Arhivate
+        </h1>
+        <p className="text-xs text-slate-500">
+          Aici găsești tot ce a fost arhivat în platformă. Poți restaura oricând sau șterge definitiv.
+        </p>
+      </div>
+
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setCategoryFilter(tab.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+              categoryFilter === tab.id
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+          Nu există elemente arhivate în această categorie.
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          {filtered.map((item) => (
+            <div
+              key={item.uid}
+              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    {item.badge}
+                  </span>
+                  <span className="text-sm font-bold text-slate-900 truncate">{item.title}</span>
+                </div>
+                <div className="text-xs text-slate-500 truncate">{item.subtitle}</div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={item.onRestore}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#1E7F34] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArchiveRestore className="w-3.5 h-3.5" />
+                  Restaurează
+                </button>
+                <button
+                  onClick={item.onDelete}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Șterge definitiv
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. MODALE: TASK NOU, DETALII TASK, PARTENER, PROIECT NOU, GOOGLE CALENDAR
 // ============================================================================
 function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, teamMembers, onClose, onCreate }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [projectId, setProjectId] = useState(defaultProjectId || 'p1');
+  const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || 'p1');
   const [assigneeId, setAssigneeId] = useState(defaultAssigneeId || teamMembers[0]?.id || '');
   const [deadline, setDeadline] = useState(getRelativeDateStr(2, 17, 0));
   const [priority, setPriority] = useState('Ridicată');
@@ -2573,7 +3748,17 @@ function NewTaskModal({ defaultProjectId, defaultAssigneeId, projects, teamMembe
   );
 }
 
-function TaskDetailModal({ task, projects, teamMembers, activeMember, onClose, onSave, onDelete }) {
+function TaskDetailModal({
+  task,
+  projects,
+  teamMembers,
+  activeMember,
+  onClose,
+  onSave,
+  onArchive,
+  onDelete,
+  onAddToGoogleCal
+}) {
   const [title, setTitle] = useState(task.title || '');
   const [description, setDescription] = useState(task.description || '');
   const [status, setStatus] = useState(task.status || 'De făcut');
@@ -2609,103 +3794,151 @@ function TaskDetailModal({ task, projects, teamMembers, activeMember, onClose, o
       comments: [...(task.comments || []), newComment]
     });
     setCommentText('');
-    };
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+      <div className="bg-white rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-extrabold text-base text-slate-900">Detalii Task</h2>
-            <p className="text-[11px] text-slate-500">
-              {projects.find((p) => p.id === task.projectId)?.name || 'General'}
-            </p>
+          <span className="text-xs font-bold text-[#1E7F34]">
+            {projects.find((p) => p.id === task.projectId)?.name || 'Proiect'}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => onAddToGoogleCal({ ...task, title, description, deadline, priority })}
+              title="Adaugă în Google Calendar"
+              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 cursor-pointer"
+            >
+              <CalendarPlus className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => onArchive(task.id)}
+              title="Arhivează task"
+              className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 cursor-pointer"
+            >
+              <Archive className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => onDelete(task.id)}
+              title="Șterge task"
+              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+            <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            handleSave(e);
-            onClose();
-          }}
-          className="space-y-3 text-xs"
-        >
+        <form onSubmit={handleSave} className="space-y-3 text-xs">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Titlu task"
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-900"
           />
+
           <textarea
-            rows={3}
+            rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Descriere"
+            placeholder="Descriere task..."
             className="w-full px-3 py-2 rounded-xl border border-slate-200"
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
-              {Object.keys(STATUS_STYLES).map((st) => (
-                <option key={st} value={st}>{st}</option>
-              ))}
-            </select>
-            <select value={priority} onChange={(e) => setPriority(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
-              {Object.keys(PRIORITY_STYLES).map((pr) => (
-                <option key={pr} value={pr}>{pr}</option>
-              ))}
-            </select>
-            <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200">
-              <option value="">Nealocat încă</option>
-              {teamMembers.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-            <input
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200"
-            />
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200"
+              >
+                {Object.keys(STATUS_STYLES).map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Prioritate</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200"
+              >
+                {Object.keys(PRIORITY_STYLES).map((pr) => (
+                  <option key={pr} value={pr}>
+                    {pr}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Responsabil</label>
+              <select
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200"
+              >
+                <option value="">Nealocat</option>
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Deadline</label>
+              <input
+                type="datetime-local"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                className="w-full px-2 py-1.5 rounded-xl border border-slate-200"
+              />
+            </div>
           </div>
-          <div className="flex items-center justify-between pt-1">
+
+          <div className="flex justify-end pt-1">
             <button
-              type="button"
-              onClick={() => {
-                if (window.confirm('Sigur ștergi acest task?')) onDelete(task.id);
-              }}
-              className="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold flex items-center gap-1.5 cursor-pointer"
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer"
             >
-              <Trash2 className="w-4 h-4" /> Șterge
-            </button>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer">
-              Salvează
+              Salvează Modificările
             </button>
           </div>
         </form>
 
-        <div className="border-t border-slate-200 pt-3 space-y-2 text-xs">
-          <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
-            <MessageSquare className="w-4 h-4" /> Comentarii ({(task.comments || []).length})
-          </h3>
-          {(task.comments || []).map((c) => (
-            <div key={c.id} className="bg-slate-50 rounded-xl p-2.5">
-              <div className="font-semibold text-slate-800">{c.author}</div>
-              <div className="text-slate-600">{c.text}</div>
-            </div>
-          ))}
+        <div className="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+          <div className="font-bold text-slate-800 flex items-center gap-1.5">
+            <MessageSquare className="w-3.5 h-3.5" /> Comentarii Echipă ({(task.comments || []).length})
+          </div>
+          <div className="space-y-1.5 max-h-36 overflow-y-auto">
+            {(task.comments || []).map((c) => (
+              <div key={c.id} className="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div className="font-semibold text-slate-800 flex justify-between">
+                  <span>{c.author}</span>
+                  <span className="text-[10px] text-slate-400">{c.createdAt}</span>
+                </div>
+                <p className="text-slate-600 mt-0.5">{c.text}</p>
+              </div>
+            ))}
+          </div>
           <form onSubmit={handleAddComment} className="flex gap-2">
             <input
               type="text"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Scrie un comentariu..."
-              className="flex-1 px-3 py-2 rounded-xl border border-slate-200"
+              placeholder="Adaugă un update scurt..."
+              className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200"
             />
-            <button type="submit" className="px-3 py-2 rounded-xl bg-slate-900 text-white font-semibold cursor-pointer">
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-semibold cursor-pointer"
+            >
               Trimite
             </button>
           </form>
@@ -2715,62 +3948,290 @@ function TaskDetailModal({ task, projects, teamMembers, activeMember, onClose, o
   );
 }
 
-function PartnerModal({ partner, onClose, onSave }) {
-  const [form, setForm] = useState({
-    company: partner?.company || '',
-    contactName: partner?.contactName || '',
-    email: partner?.email || '',
-    status: partner?.status || 'De contactat',
-    nextFollowUp: partner?.nextFollowUp || '',
-    estimatedValue: partner?.estimatedValue || ''
-  });
-
-  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+function PartnerModal({ partner, projects, onClose, onSave }) {
+  const [company, setCompany] = useState(partner?.company || '');
+  const [projectId, setProjectId] = useState(partner?.projectId || projects[0]?.id || 'general');
+  const [contactName, setContactName] = useState(partner?.contactName || '');
+  const [email, setEmail] = useState(partner?.email || '');
+  const [status, setStatus] = useState(partner?.status || 'Lead');
+  const [nextFollowUp, setNextFollowUp] = useState(
+    partner?.nextFollowUp || getRelativeDateStr(3).split('T')[0]
+  );
+  const [estimatedValue, setEstimatedValue] = useState(partner?.estimatedValue || '');
+  const [notes, setNotes] = useState(partner?.notes || '');
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.company.trim()) return;
-    onSave({ ...(partner || {}), ...form, company: form.company.trim() });
+    if (!company.trim()) return;
+    onSave({
+      ...(partner || {}),
+      company: company.trim(),
+      projectId,
+      contactName: contactName.trim(),
+      email: email.trim(),
+      status,
+      nextFollowUp,
+      estimatedValue: estimatedValue.trim(),
+      notes: notes.trim()
+    });
   };
-
-  const inputClass = 'w-full px-3 py-2 rounded-xl border border-slate-200';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <h2 className="font-extrabold text-base text-slate-900">
             {partner ? 'Editează Partener' : 'Partener Nou'}
           </h2>
-          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <input type="text" required value={form.company} onChange={update('company')} placeholder="Companie *" className={inputClass} />
-          <input type="text" value={form.contactName} onChange={update('contactName')} placeholder="Persoană de contact" className={inputClass} />
-          <input type="email" value={form.email} onChange={update('email')} placeholder="Email" className={inputClass} />
-          <select value={form.status} onChange={update('status')} className={inputClass}>
-            {['De contactat', 'Contactat', 'În discuții', 'Contract semnat', 'Refuzat'].map((st) => (
-              <option key={st} value={st}>{st}</option>
-            ))}
-          </select>
-          <label className="block font-semibold text-slate-700">
-            Următor follow-up
-            <input type="date" value={form.nextFollowUp} onChange={update('nextFollowUp')} className={`${inputClass} mt-1 font-normal`} />
-          </label>
-          <input type="text" value={form.estimatedValue} onChange={update('estimatedValue')} placeholder="Valoare estimată (ex: 5.000 lei)" className={inputClass} />
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Companie *</label>
+            <input
+              type="text"
+              required
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder="Ex: Companie Sponsor SRL"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Proiect finanțat (pentru care oferă bugetul)
+            </label>
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            >
+              <option value="general">General / Mai multe proiecte</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Persoană contact</label>
+              <input
+                type="text"
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200"
+              >
+                {['Lead', 'Discuții', 'Ofertă trimisă', 'Semnat'].map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Follow-up</label>
+              <input
+                type="date"
+                value={nextFollowUp}
+                onChange={(e) => setNextFollowUp(e.target.value)}
+                className="w-full px-2 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Valoare Est.</label>
+              <input
+                type="text"
+                value={estimatedValue}
+                onChange={(e) => setEstimatedValue(e.target.value)}
+                placeholder="Ex: 5.000 EUR"
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Note</label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Detalii discuție, beneficii pachet..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer"
+            >
               Anulează
             </button>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer">
-              Salvează
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer"
+            >
+              Salvează Partener
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function NewProjectModal({ onClose, onCreate }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [color, setColor] = useState(PROJECT_COLORS[0]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    onCreate({ name, description, color });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between">
+          <h2 className="font-extrabold text-base text-slate-900">Proiect Nou LDIR</h2>
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Nume proiect *</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ex: Campania de Primăvară 2026"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Descriere</label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Scurtă descriere a obiectivelor proiectului..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1.5">Culoare proiect</label>
+            <div className="flex items-center gap-2 flex-wrap">
+              {PROJECT_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setColor(c)}
+                  style={{ backgroundColor: c }}
+                  className={`w-7 h-7 rounded-full cursor-pointer transition ${
+                    color === c ? 'ring-2 ring-offset-2 ring-slate-800 scale-110' : ''
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer"
+            >
+              Anulează
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-[#1E7F34] text-white font-semibold cursor-pointer"
+            >
+              Creează Proiect
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function GoogleCalendarPromptModal({ promptData, onClose }) {
+  const handleConfirm = () => {
+    window.open(promptData.url, '_blank', 'noopener,noreferrer');
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-slate-200">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <CalendarPlus className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-extrabold text-sm text-slate-900">
+              Vrei să adaugi această activitate și în calendarul Google?
+            </h3>
+            <p className="text-xs font-semibold text-slate-700">{promptData.title}</p>
+            {promptData.subtitle && (
+              <p className="text-[11px] text-slate-500">{promptData.subtitle}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Nu, mulțumesc
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            DA, deschide Google Calendar
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );
